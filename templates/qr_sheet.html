@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Siridevi Hotel — Printable 8-Table QR Stickers (Robot Siri)</title>
+  <title>සිරිදේවි හෝටලය — මේස 8 සඳහා QR කේත පත්‍රිකාව</title>
   <link rel="stylesheet" href="/static/siri_theme.css" />
   <style>
     .qr-grid {
@@ -40,15 +40,15 @@
     <div class="brand">
       <div class="brand-icon">📲</div>
       <div>
-        <div>SIRIDEVI HOTEL — 8 TABLES QR STICKER GENERATOR</div>
-        <div style="font-size:0.74rem;color:var(--cyan-soft);">Print & stick on Tables 1–8 so customers can summon Robot Siri or order by QR</div>
+        <div>සිරිදේවි හෝටලය — මේස 8 සඳහා QR කේත මුද්‍රණය</div>
+        <div style="font-size:0.74rem;color:var(--cyan-soft);">මේවා Print කර මේස 1 සිට 8 දක්වා අලවන්න — පාරිභෝගිකයන්ට රොබෝව මේසයට ගෙන්වීමට හා ඇණවුම් කිරීමට හැක</div>
       </div>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <input id="baseHostInput" class="input-field" style="width:240px;" placeholder="https://10.101.40.210:5443" />
-      <button class="btn" onclick="renderQrs()">🔄 Update URL</button>
-      <button class="btn btn-cyan" onclick="window.print()">🖨️ Print All 8 QR Cards</button>
-      <a href="/admin" class="btn" style="text-decoration:none;">← Admin</a>
+      <button class="btn" onclick="renderQrs()">🔄 ලිපිනය යාවත්කාලීන කරන්න</button>
+      <button class="btn btn-cyan" onclick="window.print()">🖨️ QR කාඩ්පත් 8ම Print කරන්න</button>
+      <a href="/admin" class="btn" style="text-decoration:none;">← පාලක පුවරුවට</a>
     </div>
   </header>
 
@@ -66,11 +66,11 @@
         const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(targetUrl)}`;
         cards.push(`
           <div class="qr-card">
-            <div style="font-size:0.82rem;font-weight:800;color:#0284c7;letter-spacing:0.06em;">SIRIDEVI HOTEL • ROBOT SIRI</div>
-            <div style="font-size:1.45rem;font-weight:900;color:#0f172a;">🪑 TABLE ${i}</div>
-            <img src="${qrImg}" alt="Table ${i} QR" />
-            <div style="font-size:0.82rem;font-weight:700;color:#1e293b;">
-              📱 Scan කර රොබෝ සිරිව මේසයට ගෙන්වන්න හෝ කෑම ඇණවුම් කරන්න!
+            <div style="font-size:0.84rem;font-weight:800;color:#0284c7;">සිරිදේවි හෝටලය • රොබෝ සිරි</div>
+            <div style="font-size:1.45rem;font-weight:900;color:#0f172a;">🪑 මේස අංක ${i} (Table ${i})</div>
+            <img src="${qrImg}" alt="මේස ${i} QR" />
+            <div style="font-size:0.83rem;font-weight:700;color:#1e293b;">
+              📱 දුරකථනයෙන් Scan කර රොබෝ සිරිව මේසයට ගෙන්වන්න හෝ ආහාර ඇණවුම් කරන්න!
             </div>
             <a href="/table/${i}" target="_blank" style="font-size:0.7rem;color:#0284c7;word-break:break-all;">${targetUrl}</a>
           </div>

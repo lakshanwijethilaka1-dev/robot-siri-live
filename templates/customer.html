@@ -415,16 +415,16 @@
   <!-- Initial 1-Tap Browser Audio/Camera Unlock -->
   <div id="wakeOverlay" class="wake-overlay">
     <div class="brand-icon" style="width:72px;height:72px;border-radius:22px;font-size:2rem;">🤖</div>
-    <h1 style="font-size:1.65rem;font-weight:800;">Robot Siri — Gemini Live Mode</h1>
-    <p style="max-width:430px;color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
-      100% Full Voice Control • සිංහල • தமிழ் • English<br/>
-      👀 <b>කස්ටමර් හැරෙන පැත්තට ඇස් හැරෙන Live Eye-Tracking</b> සහ Gemini Live කතාබහ සක්‍රීය කිරීමට ඔබන්න:
+    <h1 style="font-size:1.65rem;font-weight:800;">රොබෝ සිරි — සජීවී කටහඬ පද්ධතිය</h1>
+    <p style="max-width:440px;color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
+      100% කටහඬින් පාලනය • සිංහල • தமிழ் • English<br/>
+      👀 <b>කස්ටමර් හැරෙන පැත්තට ඇස් හැරෙන සජීවී දැක්ම</b> සහ Gemini කතාබහ ආරම්භ කිරීමට පහත බොත්තම ඔබන්න:
     </p>
-    <button id="startLiveBtn" class="wake-btn">⚡ GO LIVE (FULL VOICE + EYE TRACKING)</button>
+    <button id="startLiveBtn" class="wake-btn">⚡ රොබෝ සිරි ආරම්භ කරන්න (සජීවී කටහඬ + ඇස්)</button>
     <div style="display:flex;gap:14px;margin-top:6px;font-size:0.8rem;">
-      <a href="/kitchen" style="color:var(--cyan-soft);text-decoration:none;">🍳 Kitchen Display →</a>
+      <a href="/kitchen" style="color:var(--cyan-soft);text-decoration:none;">🍳 කුස්සියේ පුවරුව →</a>
       <span style="color:#334155;">|</span>
-      <a href="/admin" style="color:var(--cyan-soft);text-decoration:none;">⚙️ Admin Panel →</a>
+      <a href="/admin" style="color:var(--cyan-soft);text-decoration:none;">⚙️ ප්‍රධාන පාලක පුවරුව →</a>
     </div>
   </div>
 
@@ -434,25 +434,30 @@
     <div class="brand">
       <div class="brand-icon">🤖</div>
       <div>
-        <div style="font-size:0.93rem;line-height:1.1;">SIRIDEVI HOTEL</div>
-        <div id="subStatusText" style="font-size:0.68rem;color:var(--cyan-soft);font-weight:600;">Gemini Live Voice • Eye-Tracking ON</div>
+        <div id="hudHotelName" style="font-size:0.93rem;line-height:1.1;">සිරිදේවි හෝටලය</div>
+        <div id="subStatusText" style="font-size:0.68rem;color:var(--cyan-soft);font-weight:600;">සජීවී කටහඬ සහ ඇස් ක්‍රියාත්මකයි</div>
       </div>
       <span id="liveConnPill" class="status-pill"><span class="status-dot"></span>LIVE</span>
     </div>
 
-    <div style="display:flex;align-items:center;gap:7px;">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <div style="display:flex;gap:3px;">
+        <button class="cat-btn active" data-uilang="si" style="padding:4px 8px;font-size:0.72rem;" onclick="setMenuLang('si')">සිංහල</button>
+        <button class="cat-btn" data-uilang="ta" style="padding:4px 8px;font-size:0.72rem;" onclick="setMenuLang('ta')">தமிழ்</button>
+        <button class="cat-btn" data-uilang="en" style="padding:4px 8px;font-size:0.72rem;" onclick="setMenuLang('en')">English</button>
+      </div>
       <select id="tableSelect" class="input-field" style="width:auto;padding:5px 9px;font-size:0.78rem;font-weight:700;">
-        <option value="Table 1">Table 1</option>
-        <option value="Table 2">Table 2</option>
-        <option value="Table 3">Table 3</option>
-        <option value="Table 4">Table 4</option>
-        <option value="Table 5">Table 5</option>
-        <option value="Table 6">Table 6</option>
-        <option value="Table 7">Table 7</option>
-        <option value="Table 8">Table 8</option>
+        <option value="Table 1">මේස අංක 1</option>
+        <option value="Table 2">මේස අංක 2</option>
+        <option value="Table 3">මේස අංක 3</option>
+        <option value="Table 4">මේස අංක 4</option>
+        <option value="Table 5">මේස අංක 5</option>
+        <option value="Table 6">මේස අංක 6</option>
+        <option value="Table 7">මේස අංක 7</option>
+        <option value="Table 8">මේස අංක 8</option>
       </select>
       <button id="toggleMenuBtn" class="btn btn-cyan" style="padding:6px 12px;font-size:0.78rem;">
-        🍽️ MENU (<span id="cartCountBadge">0</span>)
+        🍽️ <span id="hudMenuWord">මෙනුපත</span> (<span id="cartCountBadge">0</span>)
       </button>
       <button id="fullscreenBtn" class="btn" style="padding:6px 9px;" title="Fullscreen">⛶</button>
     </div>
@@ -466,15 +471,15 @@
       <div id="trackDot" class="track-dot"></div>
       <canvas id="camCanvas" width="360" height="270" style="display:none;"></canvas>
       <canvas id="trackCanvas" width="96" height="72" style="display:none;"></canvas>
-      <div class="cam-rec"><i></i>EYE-TRACK</div>
+      <div class="cam-rec"><i></i>සජීවී ඇස</div>
     </div>
 
     <div class="lang-floating">
       <span id="detectedLangBadge" class="badge-lang">🇱🇰 සිංහල • தமிழ் • EN</span>
-      <span id="emotionBadge" class="emotion-pill">😊 Happy</span>
-      <span id="autopilotHudBadge" class="autopilot-pill">🤖 AUTO: STANDBY</span>
+      <span id="emotionBadge" class="emotion-pill">😊 සතුටින්</span>
+      <span id="autopilotHudBadge" class="autopilot-pill">🤖 ස්වයංක්‍රීය: සූදානම්</span>
       <button id="autoVadToggle" class="btn" style="padding:4px 9px;font-size:0.7rem;border-color:var(--border-cyan);color:#7ef4ff;">
-        🎙️ Always-On Voice: ON
+        🎙️ ස්වයංක්‍රීය සවන්දීම: සක්‍රීයයි
       </button>
     </div>
 
@@ -562,21 +567,21 @@
 
     <!-- Mode Strip -->
     <div class="mode-strip" id="modeStrip">
-      <span class="mode-chip active" data-mode="IDLE">IDLE</span>
-      <span class="mode-chip" data-mode="LISTENING">LISTENING</span>
-      <span class="mode-chip" data-mode="THINKING">THINKING</span>
-      <span class="mode-chip" data-mode="SPEAKING">SPEAKING</span>
-      <span class="mode-chip" data-mode="MOVING">MOVING</span>
+      <span class="mode-chip active" data-mode="IDLE">සූදානම්</span>
+      <span class="mode-chip" data-mode="LISTENING">අසා සිටියි</span>
+      <span class="mode-chip" data-mode="THINKING">සිතමින්</span>
+      <span class="mode-chip" data-mode="SPEAKING">කතා කරයි</span>
+      <span class="mode-chip" data-mode="MOVING">ගමන් කරයි</span>
     </div>
 
     <!-- Live Gemini Conversation Subtitle Box -->
     <div class="speech-box">
-      <div id="heardText" class="speech-heard">🎤 Gemini Live සූදානම් — සිංහලෙන්, දෙමළෙන් හෝ English වලින් කෙලින්ම කතා කරන්න!</div>
+      <div id="heardText" class="speech-heard">🎤 රොබෝ සිරි සූදානම් — සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් කෙලින්ම කතා කරන්න!</div>
       <div id="replyText" class="speech-reply">ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.</div>
     </div>
 
     <div id="voiceHintBar" class="voice-hint-bar">
-      💡 කටහඬින් කියන්න: "මෙනු එක පෙන්නන්න" • "චිකන් කොත්තු 2ක් දාන්න" • "Table 2 එකට යන්න" • "නටන්න" • "නවතින්න"
+      💡 කටහඬින් කියන්න: "මෙනු එක පෙන්නන්න" • "චිකන් කොත්තු 2ක් දාන්න" • "මේස අංක 2ට යන්න" • "නටන්න" • "නවතින්න"
     </div>
 
     <!-- Autonomous Delivery Food Pickup Banner (Auto-Return to Kitchen after Pickup / Countdown / "ස්තූතියි") -->
@@ -585,44 +590,44 @@
         🍽️ <span id="pickupTableTitle">ඔබේ ආහාර ඇණවුම සූදානම්!</span> — කරුණාකර පිඟන් ලබාගන්න
       </div>
       <button class="pickup-btn" onclick="confirmFoodPickupDone()">
-        ✅ කෑම ලබාගත්තා — ආපසු කුස්සියට යවන්න (<span id="pickupCountdownSec">20</span>s)
+        ✅ කෑම ලබාගත්තා — ආපසු කුස්සියට යවන්න (තත්පර <span id="pickupCountdownSec">20</span>)
       </button>
       <div style="font-size:0.74rem;color:#a7f3d0;">
-        🎙️ හෝ කටහඬින් <b>"ස්තූතියි"</b> / <b>"ගත්තා"</b> / <b>"Thank you"</b> කියන්න
+        🎙️ හෝ කටහඬින් <b>"ස්තූතියි"</b> / <b>"ගත්තා"</b> කියන්න
       </div>
     </div>
   </main>
 
   <footer class="bottom-dock">
-    <div class="vad-meter" title="Live Mic Sensitivity"><div id="vadFill" class="vad-fill"></div></div>
-    <button id="micOrbBtn" class="mic-orb" title="Hands-Free Active (Tap to Force Talk / Interrupt)">
+    <div class="vad-meter" title="මයික් සංවේදීතාව"><div id="vadFill" class="vad-fill"></div></div>
+    <button id="micOrbBtn" class="mic-orb" title="කතා කිරීමට ඔබන්න">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
         <rect x="9" y="2" width="6" height="12" rx="3"/>
         <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" stroke-linecap="round"/>
       </svg>
     </button>
     <form id="quickTextForm" style="display:flex;gap:6px;flex:1;max-width:350px;min-width:185px;">
-      <input id="quickTextInput" class="input-field" placeholder="Or type to Gemini Siri..." style="padding:7px 12px;font-size:0.83rem;" />
-      <button type="submit" class="btn btn-cyan" style="padding:7px 12px;">Send</button>
+      <input id="quickTextInput" class="input-field" placeholder="මෙතනින් ටයිප් කර කියන්නත් පුළුවන්..." style="padding:7px 12px;font-size:0.83rem;" />
+      <button id="quickSendBtn" type="submit" class="btn btn-cyan" style="padding:7px 12px;">යවන්න</button>
     </form>
   </footer>
 
-  <!-- 100% FULL-SCREEN Voice-Controlled Holographic Menu & Cart -->
-  <section id="menuDrawer" class="menu-drawer" aria-label="Siridevi Hotel Fullscreen Menu">
+  <!-- 100% FULL-SCREEN Voice-Controlled Holographic Menu & Cart (Sinhala / Tamil / English) -->
+  <section id="menuDrawer" class="menu-drawer" aria-label="සිරිදේවි හෝටලයේ පූර්ණ තිර මෙනුපත">
     <div class="holo-frame">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border-subtle);gap:8px;flex-wrap:wrap;">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-          <strong style="color:var(--cyan);font-size:0.96rem;">🍽️ SIRIDEVI HOTEL — FULLSCREEN MENU</strong>
+          <strong id="menuDrawerTitle" style="color:var(--cyan);font-size:0.96rem;">🍽️ සිරිදේවි හෝටලය — ආහාර මෙනුපත</strong>
           <div style="display:flex;gap:4px;">
             <button class="cat-btn active" data-uilang="si" onclick="setMenuLang('si')">සිංහල</button>
             <button class="cat-btn" data-uilang="ta" onclick="setMenuLang('ta')">தமிழ்</button>
-            <button class="cat-btn" data-uilang="en" onclick="setMenuLang('en')">EN</button>
+            <button class="cat-btn" data-uilang="en" onclick="setMenuLang('en')">English</button>
           </div>
-          <span id="menuVoiceStatus" class="status-pill" style="font-size:0.73rem;">🤖 Siri Listening — කෑම නම කටහඬින් කියන්න</span>
+          <span id="menuVoiceStatus" class="status-pill" style="font-size:0.73rem;">🤖 කෑම නම කටහඬින් කියන්න</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input id="menuSearch" class="input-field" placeholder="Search..." style="width:125px;padding:5px 9px;font-size:0.78rem;" />
-          <button class="btn" style="padding:5px 11px;font-size:0.78rem;" onclick="toggleMenuDrawer(false)">🤖 Back to Face</button>
+          <input id="menuSearch" class="input-field" placeholder="කෑම සොයන්න..." style="width:130px;padding:5px 9px;font-size:0.78rem;" />
+          <button id="backToFaceBtn" class="btn" style="padding:5px 11px;font-size:0.78rem;" onclick="toggleMenuDrawer(false)">🤖 ආපසු රොබෝ මුහුණට</button>
         </div>
       </div>
       <div id="categoryStrip" class="cat-strip"></div>
@@ -631,17 +636,17 @@
 
     <aside class="holo-frame cart-panel">
       <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border-subtle);padding-bottom:8px;">
-        <strong style="color:var(--cyan);font-size:0.92rem;">YOUR ORDER</strong>
-        <button class="btn" style="padding:3px 9px;font-size:0.72rem;" onclick="clearCart()">Clear</button>
+        <strong id="cartTitleHdr" style="color:var(--cyan);font-size:0.92rem;">🛒 ඔබේ ඇණවුම</strong>
+        <button id="clearCartBtn" class="btn" style="padding:3px 9px;font-size:0.72rem;" onclick="clearCart()">මකන්න</button>
       </div>
       <div id="cartList" class="cart-list"></div>
       <div style="border-top:1px solid var(--border-subtle);padding-top:9px;display:flex;flex-direction:column;gap:8px;">
         <div style="display:flex;justify-content:space-between;font-weight:800;font-size:1rem;">
-          <span>TOTAL:</span>
-          <span id="cartTotalLabel" style="color:var(--cyan);">LKR 0</span>
+          <span id="cartTotalWord">මුළු මුදල:</span>
+          <span id="cartTotalLabel" style="color:var(--cyan);">රු. 0</span>
         </div>
-        <button class="btn btn-cyan" style="width:100%;padding:11px;" onclick="submitOrderToKitchen()">
-          ✅ CONFIRM ORDER ("ඕඩර් එක දාන්න")
+        <button id="confirmOrderBtn" class="btn btn-cyan" style="width:100%;padding:11px;" onclick="submitOrderToKitchen()">
+          ✅ ඇණවුම තහවුරු කරන්න ("ඕඩර් එක දාන්න")
         </button>
       </div>
     </aside>
@@ -655,6 +660,100 @@
     let ROBOT_MODE = 'IDLE';
     let ROBOT_EMOTION = 'happy';
     let SPEAKER_VOLUME = 1.0;
+
+    const CUST_I18N = {
+      si: {
+        hotel: 'සිරිදේවි හෝටලය',
+        subStatus: 'සජීවී කටහඬ සහ ඇස් ක්‍රියාත්මකයි',
+        menuWord: 'මෙනුපත',
+        tablePrefix: 'මේස අංක ',
+        quickPlaceholder: 'මෙතනින් ටයිප් කර කියන්නත් පුළුවන්...',
+        sendBtn: 'යවන්න',
+        drawerTitle: '🍽️ සිරිදේවි හෝටලය — ආහාර මෙනුපත',
+        voiceHintMenu: '🤖 කෑම නම කටහඬින් කියන්න',
+        searchPlaceholder: 'කෑම සොයන්න...',
+        backToFace: '🤖 ආපසු රොබෝ මුහුණට',
+        cartTitle: '🛒 ඔබේ ඇණවුම',
+        clearBtn: 'මකන්න',
+        totalWord: 'මුළු මුදල:',
+        confirmBtn: '✅ ඇණවුම තහවුරු කරන්න ("ඕඩර් එක දාන්න")',
+        addBtn: '+ එකතු කරන්න',
+        curr: 'රු.',
+        emptyCart: 'සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් කටහඬින් කෑම ඇණවුම් කරන්න!',
+        orderSentToast: 'කුස්සියට යවන ලදී!',
+        modes: { IDLE: 'සූදානම්', LISTENING: 'අසා සිටියි', THINKING: 'සිතමින්', SPEAKING: 'කතා කරයි', MOVING: 'ගමන් කරයි' }
+      },
+      ta: {
+        hotel: 'சிறிதேவி ஹோட்டல்',
+        subStatus: 'நேரடி குரல் & கண் கண்காணிப்பு செயலில்',
+        menuWord: 'மெனு',
+        tablePrefix: 'மேசை ',
+        quickPlaceholder: 'இங்கே தட்டச்சு செய்தும் பேசலாம்...',
+        sendBtn: 'அனுப்பு',
+        drawerTitle: '🍽️ சிறிதேவி ஹோட்டல் — உணவு மெனு',
+        voiceHintMenu: '🤖 உணவு பெயரை குரலில் சொல்லுங்கள்',
+        searchPlaceholder: 'உணவைத் தேடு...',
+        backToFace: '🤖 ரோபோ முகத்திற்கு திரும்பு',
+        cartTitle: '🛒 உங்கள் ஆர்டர்',
+        clearBtn: 'அழி',
+        totalWord: 'மொத்தம்:',
+        confirmBtn: '✅ ஆர்டரை உறுதிப்படுத்து ("ஆர்டர் போடு")',
+        addBtn: '+ சேர்',
+        curr: 'ரூ.',
+        emptyCart: 'சிங்களம், தமிழ் அல்லது ஆங்கிலத்தில் குரல் மூலம் ஆர்டர் செய்யுங்கள்!',
+        orderSentToast: 'சமையலறைக்கு அனுப்பப்பட்டது!',
+        modes: { IDLE: 'தயார்', LISTENING: 'கேட்கிறது', THINKING: 'சிந்திக்கிறது', SPEAKING: 'பேசுகிறது', MOVING: 'நகர்கிறது' }
+      },
+      en: {
+        hotel: 'Siridevi Hotel',
+        subStatus: 'Gemini Live Voice & Eye-Tracking ON',
+        menuWord: 'Menu',
+        tablePrefix: 'Table ',
+        quickPlaceholder: 'Type or speak in Sinhala, Tamil or English...',
+        sendBtn: 'Send',
+        drawerTitle: '🍽️ Siridevi Hotel — Food Menu',
+        voiceHintMenu: '🤖 Say any dish name by voice',
+        searchPlaceholder: 'Search dishes...',
+        backToFace: '🤖 Back to Robot Face',
+        cartTitle: '🛒 Your Order',
+        clearBtn: 'Clear',
+        totalWord: 'Total:',
+        confirmBtn: '✅ Confirm Order ("Place Order")',
+        addBtn: '+ Add',
+        curr: 'Rs.',
+        emptyCart: 'Order by voice or tap + Add in Sinhala, Tamil, or English!',
+        orderSentToast: 'sent to Kitchen!',
+        modes: { IDLE: 'READY', LISTENING: 'LISTENING', THINKING: 'THINKING', SPEAKING: 'SPEAKING', MOVING: 'MOVING' }
+      }
+    };
+
+    const CAT_I18N = {
+      si: {
+        'All': 'සියල්ල',
+        'Short Eats': 'කෙටි කෑම',
+        'Rice & Curry': 'බත් සහ කරි',
+        'Kottu': 'කොත්තු',
+        'Fried Rice': 'ෆ්‍රයිඩ් රයිස්',
+        'Noodles': 'නූඩ්ල්ස්',
+        'Roti & Hoppers': 'රොටි සහ ආප්ප',
+        'Curries': 'ව්‍යංජන (කරි)',
+        'Buns & Subs': 'බන් සහ සබ්මැරීන්',
+        'Drinks': 'බීම වර්ග'
+      },
+      ta: {
+        'All': 'அனைத்தும்',
+        'Short Eats': 'சிற்றுண்டி',
+        'Rice & Curry': 'சோறு & கறி',
+        'Kottu': 'கொத்து',
+        'Fried Rice': 'ஃப்ரைட் ரைஸ்',
+        'Noodles': 'நூடுல்ஸ்',
+        'Roti & Hoppers': 'ரொட்டி & அப்பம்',
+        'Curries': 'கறி வகைகள்',
+        'Buns & Subs': 'பன் & சப்மரின்',
+        'Drinks': 'பானங்கள்'
+      },
+      en: {}
+    };
 
     // Eye-Tracking state (-1..+1 normalized customer coordinates)
     let targetGazeX = 0, targetGazeY = 0;
@@ -682,29 +781,28 @@
     let currentAudioEl = null;
 
     const LANG_LABELS = {
-      si: '🇱🇰 සිංහල (Sameera)',
-      ta: '🇱🇰 தமிழ் (Kumar)',
+      si: '🇱🇰 සිංහල (සමීර)',
+      ta: '🇱🇰 தமிழ் (குமார்)',
       en: '🌐 English (Guy)'
     };
 
     const EMOTION_LABELS = {
-      happy: '😊 Happy',
-      curious: '🧐 Curious',
-      excited: '🤩 Excited',
-      wink: '😉 Wink',
-      dancing: '🕺 Dancing',
-      thinking: '🤔 Thinking',
-      sleepy: '😴 Sleepy',
-      alert: '⚡ Alert',
-      talking: '🗣️ Talking'
+      happy: '😊 සතුටින්',
+      curious: '🧐 විමසිල්ලෙන්',
+      excited: '🤩 උද්යෝගයෙන්',
+      wink: '😉 මිත්‍රශීලී',
+      dancing: '🕺 නටමින්',
+      thinking: '🤔 සිතමින්',
+      sleepy: '😴 විවේකයෙන්',
+      alert: '⚡ අවධානයෙන්',
+      talking: '🗣️ කතා කරමින්'
     };
 
     const VOICE_HINTS = [
-      '💡 "මෙනු එක" කියන්න → Full Screen Menu එක වැටෙනවා!',
-      '💡 කටහඬින් කියන්න: "මට චිකන් කොත්තු 2යි කිරි තේ 1යි දාන්න" • "ඕඩර් එක දාන්න"',
-      '💡 කටහඬින් කියන්න: "Table 2 එකට යන්න" • "කුස්සියට යන්න" • "ඉස්සරහට යන්න" • "නවතින්න"',
-      '💡 Gemini එක්ක කතා කරන්න: "අද හොඳම කෑම මොකක්ද?" • "මං දිහා බලන්න" • "නටන්න"',
-      '💡 தமிழில் பேசுங்கள்: "மெனு காட்டுங்கள்" • "இரண்டு முட்டை சமோசா கொடுங்கள்" • "நில்"'
+      '💡 "මෙනු එක" කියන්න → මුළු තිරයේම කෑම මෙනුපත වැටෙනවා!',
+      '💡 தமிழில் பேசுங்கள்: "மெனு காட்டுங்கள்" • "இரண்டு சிக்கன் கொத்து கொடுங்கள்"',
+      '💡 Speak in English: "Show menu" • "Add two chicken kottu and one milk tea"',
+      '💡 කටහඬින් කියන්න: "මේස අංක 2ට යන්න" • "අද හොඳම කෑම මොකක්ද?" • "නටන්න"'
     ];
     let hintIdx = 0;
     setInterval(() => {
@@ -722,23 +820,25 @@
 
     function setRobotMode(mode) {
       ROBOT_MODE = mode;
+      const t = CUST_I18N[UI_LANG] || CUST_I18N.si;
       document.querySelectorAll('.mode-chip').forEach(ch => {
         ch.classList.toggle('active', ch.dataset.mode === mode);
+        if (t.modes[ch.dataset.mode]) ch.textContent = t.modes[ch.dataset.mode];
       });
       const wrap = document.getElementById('robotHeadWrap');
       wrap.classList.toggle('speaking', mode === 'SPEAKING');
       wrap.classList.toggle('listening', mode === 'LISTENING');
       const mvs = document.getElementById('menuVoiceStatus');
       if (mvs) {
-        if (mode === 'THINKING') mvs.textContent = '🧠 Gemini සිතමින්...';
-        else if (mode === 'SPEAKING') mvs.textContent = '🔊 Siri කතා කරයි...';
-        else mvs.textContent = '🎤 Siri අසා සිටියි — කෑම නම කියන්න';
+        if (mode === 'THINKING') mvs.textContent = `🧠 ${t.modes.THINKING}...`;
+        else if (mode === 'SPEAKING') mvs.textContent = `🔊 ${t.modes.SPEAKING}...`;
+        else mvs.textContent = t.voiceHintMenu;
       }
     }
 
     function setRobotEmotion(emo) {
       ROBOT_EMOTION = emo || 'happy';
-      document.getElementById('emotionBadge').textContent = EMOTION_LABELS[ROBOT_EMOTION] || '😊 Happy';
+      document.getElementById('emotionBadge').textContent = EMOTION_LABELS[ROBOT_EMOTION] || '😊 සතුටින්';
     }
 
     function toggleMenuDrawer(force) {
@@ -757,8 +857,33 @@
     });
 
     function setMenuLang(lang) {
-      UI_LANG = lang;
-      document.querySelectorAll('[data-uilang]').forEach(b => b.classList.toggle('active', b.dataset.uilang === lang));
+      UI_LANG = CUST_I18N[lang] ? lang : 'si';
+      const t = CUST_I18N[UI_LANG];
+      document.querySelectorAll('[data-uilang]').forEach(b => b.classList.toggle('active', b.dataset.uilang === UI_LANG));
+
+      document.getElementById('hudHotelName').textContent = t.hotel;
+      document.getElementById('subStatusText').textContent = t.subStatus;
+      document.getElementById('hudMenuWord').textContent = t.menuWord;
+      document.getElementById('quickTextInput').placeholder = t.quickPlaceholder;
+      document.getElementById('quickSendBtn').textContent = t.sendBtn;
+      document.getElementById('menuDrawerTitle').textContent = t.drawerTitle;
+      document.getElementById('menuVoiceStatus').textContent = t.voiceHintMenu;
+      document.getElementById('menuSearch').placeholder = t.searchPlaceholder;
+      document.getElementById('backToFaceBtn').textContent = t.backToFace;
+      document.getElementById('cartTitleHdr').textContent = t.cartTitle;
+      document.getElementById('clearCartBtn').textContent = t.clearBtn;
+      document.getElementById('cartTotalWord').textContent = t.totalWord;
+      document.getElementById('confirmOrderBtn').textContent = t.confirmBtn;
+
+      // Localize Table 1..8 dropdown text while preserving value="Table 1..8"
+      const sel = document.getElementById('tableSelect');
+      Array.from(sel.options).forEach(opt => {
+        const num = opt.value.replace('Table ', '');
+        opt.textContent = `${t.tablePrefix}${num}`;
+      });
+
+      setRobotMode(ROBOT_MODE);
+      renderCategories();
       renderMenuGrid();
       renderCart();
     }
@@ -774,16 +899,15 @@
         const res = await fetch('/api/bootstrap');
         const data = await res.json();
         MENU_ITEMS = (data.menu || []).filter(m => m.available !== false);
-        renderCategories();
-        renderMenuGrid();
-        renderCart();
+        setMenuLang(UI_LANG);
       } catch (e) {}
     }
 
     function renderCategories() {
       const cats = ['All', ...new Set(MENU_ITEMS.map(m => m.category || 'Other'))];
+      const cmap = CAT_I18N[UI_LANG] || {};
       document.getElementById('categoryStrip').innerHTML = cats.map(c =>
-        `<button class="cat-btn ${c === ACTIVE_CAT ? 'active' : ''}" onclick="selectCategory('${c.replace(/'/g, "\\'")}')">${c}</button>`
+        `<button class="cat-btn ${c === ACTIVE_CAT ? 'active' : ''}" onclick="selectCategory('${c.replace(/'/g, "\\'")}')">${cmap[c] || c}</button>`
       ).join('');
     }
 
@@ -794,6 +918,7 @@
     }
 
     function renderMenuGrid() {
+      const t = CUST_I18N[UI_LANG] || CUST_I18N.si;
       const q = (document.getElementById('menuSearch').value || '').trim().toLowerCase();
       const filtered = MENU_ITEMS.filter(item => {
         if (ACTIVE_CAT !== 'All' && item.category !== ACTIVE_CAT) return false;
@@ -807,7 +932,7 @@
         <article class="food-card">
           <div class="food-img-wrap">
             <img src="${item.photo}" alt="${item.name}" loading="lazy" />
-            <span class="price-tag">Rs. ${item.price}</span>
+            <span class="price-tag">${t.curr} ${item.price}</span>
           </div>
           <div class="food-body">
             <div>
@@ -815,7 +940,7 @@
               <div style="font-size:0.72rem;color:var(--text-muted);">${UI_LANG === 'en' ? (item.name_si || '') : item.name}</div>
             </div>
             <button class="btn btn-cyan" style="width:100%;padding:6px 8px;font-size:0.75rem;" onclick="addToCart('${item.id}', 1)">
-              + ADD
+              ${t.addBtn}
             </button>
           </div>
         </article>
@@ -842,20 +967,21 @@
     }
 
     function renderCart() {
+      const t = CUST_I18N[UI_LANG] || CUST_I18N.si;
       const count = CART.reduce((s, i) => s + i.qty, 0);
       const total = CART.reduce((s, i) => s + i.price * i.qty, 0);
       document.getElementById('cartCountBadge').textContent = count;
-      document.getElementById('cartTotalLabel').textContent = `LKR ${total}`;
+      document.getElementById('cartTotalLabel').textContent = `${t.curr} ${total}`;
       const list = document.getElementById('cartList');
       if (!CART.length) {
-        list.innerHTML = `<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:16px 6px;">Voice-order in Sinhala, Tamil, or English!</div>`;
+        list.innerHTML = `<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:16px 6px;">${t.emptyCart}</div>`;
         return;
       }
       list.innerHTML = CART.map(c => `
         <div class="cart-row">
           <div style="min-width:0;flex:1;">
             <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${getLocalizedTitle(c)}</div>
-            <div style="font-size:0.72rem;color:var(--cyan-soft);">Rs. ${c.price * c.qty}</div>
+            <div style="font-size:0.72rem;color:var(--cyan-soft);">${t.curr} ${c.price * c.qty}</div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <button class="qty-btn" onclick="addToCart('${c.id}', -1)">−</button>
@@ -868,6 +994,7 @@
 
     async function submitOrderToKitchen() {
       if (!CART.length) return;
+      const t = CUST_I18N[UI_LANG] || CUST_I18N.si;
       const table = document.getElementById('tableSelect').value;
       try {
         const res = await fetch('/api/orders', {
@@ -881,7 +1008,7 @@
           renderCart();
           toggleMenuDrawer(false);
           setRobotEmotion('excited');
-          showToast(`✅ ${data.order.id} sent to Kitchen!`);
+          showToast(`✅ ${data.order.id} — ${t.orderSentToast}`);
           if (data.spoken) document.getElementById('replyText').textContent = data.spoken;
           if (data.audio_b64) await playRobotVoiceBase64(data.audio_b64);
         }
@@ -1531,17 +1658,24 @@
             AUTOPILOT_ENABLED = !!st.autopilot.enabled;
             const apBadge = document.getElementById('autopilotHudBadge');
             const navSt = st.nav ? st.nav.nav_status : 'IDLE';
+            const phMap = {
+              STANDBY: 'සූදානම්',
+              DELIVERING: 'ගමන් කරයි',
+              AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
+              RETURNING_KITCHEN: 'කුස්සියට එමින්',
+              PATROLLING: 'සංචාරයේ'
+            };
             if (navSt === 'AVOIDING_OBSTACLE') {
-              apBadge.textContent = '🛡️ DODGING OBSTACLE!';
+              apBadge.textContent = '🛡️ බාධකය මඟහරියි!';
               apBadge.style.borderColor = '#f59e0b';
               apBadge.style.color = '#fde68a';
             } else if (!st.autopilot.enabled) {
-              apBadge.textContent = '🕹️ MANUAL MODE';
+              apBadge.textContent = '🕹️ අතින් පාලනය';
               apBadge.style.borderColor = '#64748b';
               apBadge.style.color = '#cbd5e1';
             } else {
-              const dest = st.autopilot.destination ? ` → ${st.autopilot.destination}` : '';
-              apBadge.textContent = `🤖 AUTO: ${st.autopilot.phase}${st.autopilot.phase === 'STANDBY' ? '' : dest}`;
+              const dest = st.autopilot.destination ? ` → ${st.autopilot.destination.replace('Table ', 'මේස ')}` : '';
+              apBadge.textContent = `🤖 ස්වයංක්‍රීය: ${phMap[st.autopilot.phase] || st.autopilot.phase}${st.autopilot.phase === 'STANDBY' ? '' : dest}`;
               apBadge.style.borderColor = 'rgba(0, 229, 255, 0.45)';
               apBadge.style.color = '#7ef4ff';
             }
@@ -1550,7 +1684,7 @@
             if (st.autopilot.phase === 'AWAITING_PICKUP') {
               pBanner.classList.add('show');
               document.getElementById('pickupTableTitle').textContent =
-                `${st.autopilot.destination || 'Table'} ආහාර ඇණවුම (${st.autopilot.active_order_id || ''})`;
+                `${(st.autopilot.destination || 'මේස').replace('Table ', 'මේස අංක ')} ආහාර ඇණවුම (${st.autopilot.active_order_id || ''})`;
               document.getElementById('pickupCountdownSec').textContent = st.autopilot.pickup_remaining_sec ?? 0;
             } else {
               pBanner.classList.remove('show');
@@ -1569,7 +1703,7 @@
                 else if (msg.action === 'close_menu') toggleMenuDrawer(false);
                 else if (msg.action === 'set_table' && msg.value) {
                   document.getElementById('tableSelect').value = msg.value;
-                  showToast(`🪑 Table: ${msg.value}`);
+                  showToast(`🪑 ${msg.value.replace('Table ', 'මේස අංක ')}`);
                 } else if (msg.action === 'emotion' && msg.value) {
                   setRobotEmotion(msg.value);
                 }
@@ -1587,7 +1721,7 @@
 
     document.getElementById('autoVadToggle').addEventListener('click', e => {
       autoListenEnabled = !autoListenEnabled;
-      e.currentTarget.textContent = `🎙️ Always-On Voice: ${autoListenEnabled ? 'ON' : 'OFF'}`;
+      e.currentTarget.textContent = `🎙️ ස්වයංක්‍රීය සවන්දීම: ${autoListenEnabled ? 'සක්‍රීයයි' : 'අක්‍රීයයි'}`;
       if (!isRecording && !isBusySpeakingOrThinking) setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
     });
 

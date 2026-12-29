@@ -1,25 +1,36 @@
-# 🤖 Robot Siri Live — 100% Autonomous & Full Voice AI Waiter Robot (Siridevi Hotel)
+# 🤖 රොබෝ සිරි (Robot Siri Live) — 100% ස්වයංක්‍රීය සහ කටහඬින් ක්‍රියා කරන AI වේටර් රොබෝ පද්ධතිය (සිරිදේවි හෝටලය)
 
-Complete trilingual (**සිංහල • தமிழ் • English**) AI Waiter Robot Suite built for **Raspberry Pi (`lakshansiri@waiter-robot`) + ESP32 + Android Smartphone Robot Head**.
-
-## ✨ Features Included
-- **🎙️ 100% Full Voice Control (Gemini Live + Male Robot Voices):** Auto-detects Sinhala (`si-LK-SameeraNeural`), Tamil (`ta-LK-KumarNeural`), and English (`en-US-GuyNeural`).
-- **👀 Live Front-Camera Eye-Tracking & 8 Expressions:** Tracks customers in real time, tilts/shifts eyes toward customer movement, greets arriving guests proactively, and lip-syncs speech.
-- **🍽️ 100% Full-Screen Voice Menu (56 Deduplicated Dishes & Real Photos):** Opens edge-to-edge when customer says *"මෙනු එක"* / *"Menu"* / *"மெனு"*.
-- **🎓 Multi-Modal Teaching Mode (`Teach & Replay` + `Auto-Reverse Return` + `2D Map Pinning`):**
-  1. **Hold-to-Drive Live Stopwatch** (`0.01s` precision) + automatic reverse `Return-to-Kitchen` path generation.
-  2. **2D Map Pinning** for `Table 1`–`Table 8`, `Kitchen`, and `Bar`.
-  3. **Voice Path Teaching** (*"Table 4 පාර ඉගෙන ගන්න"* ... *"මේ පාර save කරන්න"*).
-- **🛰️ Free Open-Source ROS-Compatible 2D A\* Navigation & 3-Zone Obstacle Avoidance:** Uses both Phone Front Camera + ESP32 3-Zone Ultrasonic (`HC-SR04`) sensors (plus optional `rclpy` ROS2 `/cmd_vel` bridge).
-- **📲 8-Table QR Stickers (`/qr` & `/table/1..8`):** Customers scan table QR to summon Robot Siri or place orders from their phone.
-- **🔔 Triple Order Sync + Daily Sales Report + Low-Battery Auto-Return:** Simultaneous `/admin` + `/kitchen` + WhatsApp (`0768886814`) alerts, live revenue dashboard, and `<20%` battery auto-return to Kitchen charger.
-- **⚡ ESP32 Firmware Included:** `esp32_firmware/robot_siri_esp32/robot_siri_esp32.ino` (L298N PWM motor control + 3× `HC-SR04` ultrasonic obstacle sensors + 12V battery voltage telemetry).
+**Raspberry Pi (`lakshansiri@waiter-robot`) + ESP32 + Android ජංගම දුරකථනයක් (රොබෝගේ හිස ලෙස)** භාවිතා කර ක්‍රියාත්මක වන, **සිංහල • දෙමළ • ඉංග්‍රීසි** භාෂා තුනෙන්ම කතා කරන පූර්ණ ස්වයංක්‍රීය AI වේටර් රොබෝ පද්ධතියයි.
 
 ---
 
-## 🚀 Quick Install on Raspberry Pi (`waiter-robot`)
+## ✨ ප්‍රධාන පහසුකම් (විශේෂාංග)
 
-Run these commands in your Raspberry Pi Terminal:
+1. **🎙️ 100% කටහඬින් පාලනය (Gemini Live AI + පිරිමි රොබෝ කටහඬ):**
+   - පාරිභෝගිකයා කතා කරන භාෂාව ඉබේම හඳුනාගෙන **සිංහලෙන් (`Sameera`)**, **දෙමළෙන් (`Kumar`)** හෝ **ඉංග්‍රීසියෙන් (`Guy`)** පිරිමි රොබෝ කටහඬින්ම පිළිතුරු දෙයි.
+2. **👀 සජීවී ඇස් හැරවීම (Live Eye-Tracking) සහ මුහුණේ ඉරියව් 8ක්:**
+   - ෆෝන් එකේ ඉදිරිපස කැමරාවෙන් පාරිභෝගිකයා සිටින දිශාව බලා එම පැත්තට ඇස් සහ හිස හරවයි; අලුත් අමුත්තෙකු ලඟට පැමිණි විට ඉබේම ආචාර කරයි.
+3. **🍽️ මුළු තිරය පුරා වැටෙන මෙනුපත (Full-Screen Voice Menu — කෑම වර්ග 56):**
+   - පාරිභෝගිකයා *"මෙනු එක"* කියූ සැනින් සිරිදේවි හෝටලයේ කෑම සහ බීම 56ම (එකම කෑම දෙපාරක් නොවැටෙන සේ සැබෑ පින්තූර සමඟ) මුළු තිරය පුරා පෙන්වයි.
+4. **🎓 රොබෝට පාර උගන්වන මාදිලිය (Teaching Mode — ක්‍රම 3කි):**
+   - **සජීවීව එළවමින් ඉගැන්වීම (Hold-to-Drive):** බොත්තම් ඔබාගෙන රොබෝව මේසයට එළවූ විට ගතවූ තත්පර ගණනත්, **ආපසු කුස්සියට එන පාරත් (`Auto-Return`)** ඉබේම Save වේ.
+   - **2D සිතියම මත මේස ලකුණු කිරීම:** සිතියමේ මේසය තිබෙන තැන Click කර ඉගැන්වීම.
+   - **කටහඬින් පාර ඉගැන්වීම:** *"Table 4 පාර ඉගෙන ගන්න"* → *"තත්පර 4ක් ඉස්සරහට යන්න"* → *"මේ පාර save කරන්න"*.
+5. **🛰️ ස්වයංක්‍රීය ගමන් පාලනය සහ බාධක මඟහැරීම (2D A\* Auto-Nav + ROS2 ගැළපුම):**
+   - කුස්සියේ තිරයෙන් **`✅ කෑම සූදානම් (යවන්න)`** එබූ සැනින් රොබෝ ඉබේම බාධක/මිනිසුන් මඟහැර අදාළ මේසයට ගොස්, කෑම ලබාගත් පසු (*"ස්තූතියි"* කියූ විට හෝ තත්පර 20කින්) ඉබේම ආපසු කුස්සියට පැමිණේ.
+6. **📲 මේස 8 සඳහා QR කේත පද්ධතිය (`/qr` සහ `/table/1..8`):**
+   - මේස 8 උඩ අලවන QR කාඩ්පත Scan කර පාරිභෝගිකයාට රොබෝව තම මේසයට ගෙන්වා ගැනීමට හෝ තමන්ගේ ෆෝන් එකෙන්ම කෑම ඇණවුම් කිරීමට හැක.
+7. **🔔 Admin + කුස්සිය + WhatsApp (`0768886814`) + දවසේ ආදායම් වාර්තාව + බැටරි ආරක්ෂාව:**
+   - සියලුම ඇණවුම් Admin සහ කුස්සිය යන දෙකටම එකවර ලැබෙන අතර **`0768886814`** අංකයට WhatsApp පණිවිඩය යැවේ.
+   - බැටරිය `20%` ට අඩු වූ විට ඉබේම ආරෝපණය (Charge) කිරීම සඳහා කුස්සියට පැමිණේ.
+8. **🛠️ ESP32 Arduino කේතය ඇතුළත් කර ඇත:**
+   - `esp32_firmware/robot_siri_esp32/robot_siri_esp32.ino` (මෝටර් පාලනය + ඉදිරිපස Ultrasonic බාධක සෙන්සර් 3 + තැටි සෙන්සරය + 12V බැටරි මිනුම).
+
+---
+
+## 🚀 Raspberry Pi (`waiter-robot`) එකට ස්ථාපනය කරන ආකාරය
+
+ඔබේ Raspberry Pi එකේ Terminal එක විවෘත කර පහත පේළි 5 Copy කර Paste කරන්න:
 
 ```bash
 cd ~
@@ -29,14 +40,17 @@ chmod +x start_siri_live.sh install_autostart.sh
 ./install_autostart.sh
 ```
 
-> **Gemini API Key:** Automatically loaded from `~/.gemini_key`, `~/gemini_key.txt`, or `GEMINI_API_KEY`.
+> **සැලකිය යුතුයි:** මේක එක වරක් Run කළ පසු, හැමදාම රොබෝව On කළ සැනින් පද්ධතිය ඉබේම ක්‍රියාත්මක වේ! (ඔබේ `~/.gemini_key` ගොනුවේ ඇති Gemini API Key එක ඉබේම ලබාගනී).
 
-### 🌐 Live Interfaces (Replace `<PI_IP>` with your Pi IP, e.g. `10.101.40.210`)
-| Interface | URL |
+---
+
+## 🌐 අතුරුමුහුණත් විවෘත කරන Links (`<PI_IP>` වෙනුවට ඔබේ Pi IP එක යොදන්න — උදා: `10.101.40.210`)
+
+| අතුරුමුහුණත | Link එක (URL) |
 |---|---|
-| 📱 **Robot Head (Phone Front Cam + Voice)** | `https://<PI_IP>:5443/` |
-| 🍳 **Kitchen Display System (KDS)** | `https://<PI_IP>:5443/kitchen` |
-| ⚙️ **Admin, Teaching Mode, Radar & Sales** | `https://<PI_IP>:5443/admin` |
-| 📲 **Printable 8-Table QR Stickers** | `https://<PI_IP>:5443/qr` |
-| 🪑 **Customer Table 1..8 Mobile QR Page** | `https://<PI_IP>:5443/table/1` .. `/table/8` |
-| 🔗 **External Order Webhook (`POST`)** | `https://<PI_IP>:5443/api/webhook/order` |
+| 📱 **රොබෝගේ මුහුණ (ෆෝන් එකේ විවෘත කිරීමට)** | `https://10.101.40.210:5443/` |
+| 🍳 **කුස්සියේ තිරය (Kitchen Display)** | `https://10.101.40.210:5443/kitchen` |
+| ⚙️ **ප්‍රධාන පාලක පුවරුව, Teaching Mode සහ ආදායම් වාර්තාව (Admin)** | `https://10.101.40.210:5443/admin` |
+| 🖨️ **මේස 8 සඳහා QR කාඩ්පත් Print කරගැනීමට** | `https://10.101.40.210:5443/qr` |
+| 🪑 **මේස 1–8 ජංගම QR ඇණවුම් පිටු** | `https://10.101.40.210:5443/table/1` සිට `/table/8` දක්වා |
+| 🔗 **බාහිර ඇණවුම් Webhook API (`POST`)** | `https://10.101.40.210:5443/api/webhook/order` |

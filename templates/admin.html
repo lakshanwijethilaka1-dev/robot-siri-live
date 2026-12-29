@@ -214,23 +214,23 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-icon">🤖</div>
-      <span>Robot Siri Admin</span>
-      <span id="onlinePill" class="status-pill"><span class="status-dot"></span>Online</span>
+      <span>රොබෝ සිරි — ප්‍රධාන පාලක පුවරුව</span>
+      <span id="onlinePill" class="status-pill"><span class="status-dot"></span>සජීවී</span>
     </div>
 
     <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">🕹️ Auto-Nav & Control</button>
-      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">🎓 Teaching Mode (පාර ඉගැන්වීම)</button>
-      <button class="nav-tab" data-tab="orders" onclick="switchTab('orders')">🔔 Live Orders (<span id="adminOrdersBadge">0</span>)</button>
-      <button class="nav-tab" data-tab="menu" onclick="switchTab('menu')">🍽️ Food Menu (<span id="menuCountLabel">0</span>)</button>
+      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">🕹️ ස්වයංක්‍රීය සහ හදිසි පාලනය</button>
+      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">🎓 පාර ඉගැන්වීම (Teaching Mode)</button>
+      <button class="nav-tab" data-tab="orders" onclick="switchTab('orders')">🔔 ඇණවුම් සහ ආදායම (<span id="adminOrdersBadge">0</span>)</button>
+      <button class="nav-tab" data-tab="menu" onclick="switchTab('menu')">🍽️ ආහාර මෙනුපත (<span id="menuCountLabel">0</span>)</button>
     </nav>
 
     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
       <span id="adminBatPill" class="status-pill" style="font-size:0.74rem;">🔋 100%</span>
-      <a href="/qr" target="_blank" class="btn" style="text-decoration:none;padding:6px 10px;font-size:0.77rem;border-color:rgba(16,185,129,0.5);color:#6ee7b7;">📲 8-Table QRs</a>
-      <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 Voice</button>
-      <a href="/kitchen" class="btn" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">🍳 Kitchen</a>
-      <a href="/" class="btn btn-cyan" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">📱 Live Head</a>
+      <a href="/qr" target="_blank" class="btn" style="text-decoration:none;padding:6px 10px;font-size:0.77rem;border-color:rgba(16,185,129,0.5);color:#6ee7b7;">📲 මේස 8 QR කේත</a>
+      <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 කටහඬින් විධාන</button>
+      <a href="/kitchen" class="btn" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">🍳 කුස්සිය</a>
+      <a href="/" class="btn btn-cyan" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">📱 රොබෝ මුහුණත</a>
     </div>
   </header>
 
@@ -238,23 +238,22 @@
   <!-- TAB 1: AUTOPILOT RADAR MAP, EMERGENCY MANUAL CONTROL, 8 TABLES & CAM  -->
   <!-- ===================================================================== -->
   <section id="tab-dash" class="tab-page active">
-    <!-- Autonomous Self-Controlling Brain + Free Open-Source ROS-Compatible 2D A* Radar Map -->
     <div class="panel" style="margin-bottom:15px;display:flex;flex-direction:column;gap:12px;border-color:rgba(0,229,255,0.45);">
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
         <div>
           <h2 style="font-size:1.1rem;font-weight:800;color:var(--cyan);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            🤖 ස්වයංක්‍රීය පාලන මොළය, Teaching Mode සහ 2D A* බාධක මඟහැරීමේ සිතියම
-            <span id="apPhaseBadge" class="status-pill" style="font-size:0.74rem;">AUTO: STANDBY</span>
+            🤖 ස්වයංක්‍රීය පාලන මොළය සහ 2D බාධක මඟහැරීමේ සිතියම
+            <span id="apPhaseBadge" class="status-pill" style="font-size:0.74rem;">ස්වයංක්‍රීය: සූදානම්</span>
           </h2>
           <p style="font-size:0.76rem;color:var(--text-muted);">
-            <b>🎓 Teaching Mode</b> මඟින් උගන්වන ලද පාරවල් + <b>3-Zone බාධක ආරක්ෂාව</b> සහ <b>2D A* ස්වයංක්‍රීය ගමන් මාර්ගය</b> එකට ක්‍රියා කරයි.
+            <b>🎓 පාර ඉගැන්වීමේ මාදිලිය</b> මඟින් උගන්වන ලද පාරවල් + <b>කලාප 3 බාධක ආරක්ෂාව</b> සහ <b>2D A* ස්වයංක්‍රීය ගමන් මාර්ගය</b> එකට ක්‍රියා කරයි.
           </p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
-          <button class="btn" style="border-color:#fcd34d;color:#fde68a;" onclick="switchTab('teach')">🎓 Teaching Mode →</button>
-          <button id="btnToggleAutopilot" class="btn btn-cyan" onclick="toggleAutopilotFlag('enabled')">🤖 Full Autopilot: ON</button>
-          <button id="btnTogglePatrol" class="btn" onclick="toggleAutopilotFlag('auto_patrol')">🔄 Auto-Patrol (1–8): OFF</button>
-          <button class="btn" onclick="clearRadarObstacles()">🧹 Clear Obstacles</button>
+          <button class="btn" style="border-color:#fcd34d;color:#fde68a;" onclick="switchTab('teach')">🎓 පාර උගන්වන්න →</button>
+          <button id="btnToggleAutopilot" class="btn btn-cyan" onclick="toggleAutopilotFlag('enabled')">🤖 ස්වයං පාලනය: සක්‍රීයයි</button>
+          <button id="btnTogglePatrol" class="btn" onclick="toggleAutopilotFlag('auto_patrol')">🔄 මේස 1–8 මුර සංචාරය: අක්‍රීයයි</button>
+          <button class="btn" onclick="clearRadarObstacles()">🧹 බාධක ඉවත් කරන්න</button>
         </div>
       </div>
 
@@ -262,15 +261,15 @@
         <div style="background:#040914;border:1px solid var(--border-cyan);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <button id="mapModeObsBtn" class="btn btn-cyan" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('obstacle')">🟥 Click Map: Add Obstacle</button>
-              <button id="mapModePinBtn" class="btn" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('pin')">📍 Click Map: Teach Table Pin</button>
+              <button id="mapModeObsBtn" class="btn btn-cyan" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('obstacle')">🟥 සිතියම Click: බාධකයක් දමන්න</button>
+              <button id="mapModePinBtn" class="btn" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('pin')">📍 සිතියම Click: මේසයේ තැන ලකුණු කරන්න</button>
               <select id="pinStationSelect" class="input-field" style="display:none;width:auto;padding:3px 7px;font-size:0.72rem;">
-                <option>Table 1</option><option>Table 2</option><option>Table 3</option><option>Table 4</option>
-                <option>Table 5</option><option>Table 6</option><option>Table 7</option><option>Table 8</option>
-                <option>Kitchen</option><option>Bar</option>
+                <option value="Table 1">මේස අංක 1</option><option value="Table 2">මේස අංක 2</option><option value="Table 3">මේස අංක 3</option><option value="Table 4">මේස අංක 4</option>
+                <option value="Table 5">මේස අංක 5</option><option value="Table 6">මේස අංක 6</option><option value="Table 7">මේස අංක 7</option><option value="Table 8">මේස අංක 8</option>
+                <option value="Kitchen">කුස්සිය</option><option value="Bar">බාර් එක</option>
               </select>
             </div>
-            <span id="navPoseLabel" style="color:var(--cyan-soft);font-weight:700;font-size:0.72rem;">Pose: (2, 8) • Dodges: 0</span>
+            <span id="navPoseLabel" style="color:var(--cyan-soft);font-weight:700;font-size:0.72rem;">ස්ථානය: (2, 8) • බාධක මඟහැරීම්: 0</span>
           </div>
           <canvas id="navRadarCanvas" width="624" height="336" style="width:100%;height:auto;border-radius:10px;cursor:crosshair;background:#050b17;"></canvas>
         </div>
@@ -278,38 +277,38 @@
         <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:rgba(10,18,32,0.85);border:1px solid var(--border-subtle);border-radius:14px;padding:12px;">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-              <strong style="font-size:0.84rem;color:#7ef4ff;">🛡️ 3-Zone Live Obstacle Sensors</strong>
-              <span id="ros2Badge" style="font-size:0.68rem;color:#34d399;font-weight:700;">A* + ROS2 /cmd_vel Ready</span>
+              <strong style="font-size:0.84rem;color:#7ef4ff;">🛡️ කලාප 3 සජීවී බාධක සංවේදක</strong>
+              <span id="ros2Badge" style="font-size:0.68rem;color:#34d399;font-weight:700;">A* + ROS2 සූදානම්</span>
             </div>
             <div style="display:flex;flex-direction:column;gap:7px;font-size:0.75rem;">
               <div>
-                <div style="display:flex;justify-content:space-between;"><span>⬅️ Left Zone</span><span id="sensLeftTxt">100% Clear</span></div>
+                <div style="display:flex;justify-content:space-between;"><span>⬅️ වම් පැත්ත</span><span id="sensLeftTxt">100% නිදහස්</span></div>
                 <div style="height:7px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:2px;"><div id="sensLeftBar" style="height:100%;width:100%;background:#10b981;"></div></div>
               </div>
               <div>
-                <div style="display:flex;justify-content:space-between;"><span>⬆️ Center Path (<span id="sensCmTxt">200</span> cm)</span><span id="sensCenterTxt">100% Clear</span></div>
+                <div style="display:flex;justify-content:space-between;"><span>⬆️ ඉදිරිපස මැද (<span id="sensCmTxt">200</span> cm)</span><span id="sensCenterTxt">100% නිදහස්</span></div>
                 <div style="height:7px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:2px;"><div id="sensCenterBar" style="height:100%;width:100%;background:#00e5ff;"></div></div>
               </div>
               <div>
-                <div style="display:flex;justify-content:space-between;"><span>➡️ Right Zone</span><span id="sensRightTxt">100% Clear</span></div>
+                <div style="display:flex;justify-content:space-between;"><span>➡️ දකුණු පැත්ත</span><span id="sensRightTxt">100% නිදහස්</span></div>
                 <div style="height:7px;background:#1e293b;border-radius:99px;overflow:hidden;margin-top:2px;"><div id="sensRightBar" style="height:100%;width:100%;background:#10b981;"></div></div>
               </div>
             </div>
           </div>
 
           <div style="border-top:1px solid var(--border-subtle);padding-top:9px;display:flex;flex-direction:column;gap:6px;">
-            <strong style="font-size:0.8rem;color:#fcd34d;">🔗 External Order & Call Webhooks (API)</strong>
+            <strong style="font-size:0.8rem;color:#fcd34d;">🔗 මේසයකට රොබෝව කැඳවීම සහ Webhook API</strong>
             <div style="font-size:0.71rem;color:var(--text-muted);line-height:1.4;">
-              • Order Intake → <code>POST /api/webhook/order</code><br/>
-              • Table Call Button → <code>POST /api/webhook/call_robot</code>
+              • ඇණවුම් ලබාගැනීම → <code>POST /api/webhook/order</code><br/>
+              • මේසයකට කැඳවීම → <code>POST /api/webhook/call_robot</code>
             </div>
             <div style="display:flex;gap:6px;margin-top:2px;">
               <select id="testCallTableSel" class="input-field" style="padding:5px 8px;font-size:0.76rem;">
-                <option>Table 1</option><option>Table 2</option><option>Table 3</option><option>Table 4</option>
-                <option>Table 5</option><option>Table 6</option><option>Table 7</option><option>Table 8</option>
+                <option value="Table 1">මේස අංක 1</option><option value="Table 2">මේස අංක 2</option><option value="Table 3">මේස අංක 3</option><option value="Table 4">මේස අංක 4</option>
+                <option value="Table 5">මේස අංක 5</option><option value="Table 6">මේස අංක 6</option><option value="Table 7">මේස අංක 7</option><option value="Table 8">මේස අංක 8</option>
               </select>
               <button class="btn btn-cyan" style="padding:5px 10px;font-size:0.75rem;white-space:nowrap;" onclick="testWebhookSummon()">
-                🚀 Auto-Call Robot
+                🚀 මේසයට යවන්න
               </button>
             </div>
           </div>
@@ -322,21 +321,21 @@
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong>📷 Live Phone Camera</strong>
-            <span id="bridgeInfo" style="font-size:0.7rem;color:var(--cyan-soft);">Pi & ESP32 Ready</span>
+            <strong>📷 රොබෝගේ සජීවී කැමරා දසුන</strong>
+            <span id="bridgeInfo" style="font-size:0.7rem;color:var(--cyan-soft);">Pi සහ ESP32 සූදානම්</span>
           </div>
           <div class="cam-box">
-            <img id="adminCamImg" alt="Live Camera" style="display:none;" />
+            <img id="adminCamImg" alt="සජීවී කැමරාව" style="display:none;" />
             <div id="camPlaceholder" style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:16px;">
-              Open <b>Live Head (/)</b> on Robot's Phone to stream front camera here
+              කැමරා දසුන බැලීමට රොබෝගේ ෆෝන් එකෙන් <b>රොබෝ මුහුණත (/)</b> විවෘත කරන්න
             </div>
           </div>
         </div>
 
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>🪑 මේස 8 සහ ස්ථාන (Tables 1–8)</strong>
-            <button class="btn" style="padding:3px 8px;font-size:0.72rem;" onclick="switchTab('teach')">+ Teach</button>
+            <strong>🪑 මේස 8 සහ ස්ථාන වෙත යැවීම</strong>
+            <button class="btn" style="padding:3px 8px;font-size:0.72rem;" onclick="switchTab('teach')">+ පාර උගන්වන්න</button>
           </div>
           <div id="dashStationsGrid" class="station-grid"></div>
         </div>
@@ -346,22 +345,22 @@
       <div class="panel" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
         <div style="width:100%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div>
-            <h2 style="font-size:1.15rem;font-weight:800;color:var(--cyan);">🚨 හදිසි රොබෝ පාලකය (Emergency Manual Drive)</h2>
-            <p style="font-size:0.76rem;color:var(--text-muted);">බොත්තම ඔබාගෙන සිටින තුරු රොබෝ ගමන් කරයි — අතහැරිය විට ඉබේම නවතී (Hold-to-Move)</p>
+            <h2 style="font-size:1.15rem;font-weight:800;color:var(--cyan);">🚨 හදිසි රොබෝ පාලකය (අතින් එළවීම)</h2>
+            <p style="font-size:0.76rem;color:var(--text-muted);">බොත්තම ඔබාගෙන සිටින තුරු රොබෝ ගමන් කරයි — අතහැරිය විට ඉබේම නවතී</p>
           </div>
           <div class="mode-strip" id="adminModeStrip">
-            <span class="mode-chip active" data-amode="IDLE">IDLE</span>
-            <span class="mode-chip" data-amode="LISTENING">LISTENING</span>
-            <span class="mode-chip" data-amode="SPEAKING">SPEAKING</span>
-            <span class="mode-chip" data-amode="MOVING">MOVING</span>
+            <span class="mode-chip active" data-amode="IDLE">සූදානම්</span>
+            <span class="mode-chip" data-amode="LISTENING">අසා සිටියි</span>
+            <span class="mode-chip" data-amode="SPEAKING">කතා කරයි</span>
+            <span class="mode-chip" data-amode="MOVING">ගමන් කරයි</span>
           </div>
         </div>
 
         <!-- Speed Preset Buttons -->
         <div style="display:flex;gap:8px;width:100%;justify-content:center;flex-wrap:wrap;">
-          <button class="btn" onclick="setQuickSpeed(125)">🐢 හෙමින් (Slow)</button>
-          <button class="btn btn-cyan" id="spdNormBtn" onclick="setQuickSpeed(180)">🚶 සාමාන්‍ය (Normal)</button>
-          <button class="btn" onclick="setQuickSpeed(240)">⚡ වේගයෙන් (Fast)</button>
+          <button class="btn" onclick="setQuickSpeed(125)">🐢 හෙමින්</button>
+          <button class="btn btn-cyan" id="spdNormBtn" onclick="setQuickSpeed(180)">🚶 සාමාන්‍ය වේගය</button>
+          <button class="btn" onclick="setQuickSpeed(240)">⚡ වේගයෙන්</button>
         </div>
 
         <!-- 3x3 Emergency RC D-Pad -->
@@ -380,7 +379,7 @@
             <span style="font-size:1.35rem;color:var(--cyan);">⬅️</span>වමට
           </button>
           <button class="rc-btn rc-stop" onclick="sendMotor('stop')">
-            <span style="font-size:1.35rem;">🛑</span>STOP
+            <span style="font-size:1.35rem;">🛑</span>නවතින්න
           </button>
           <button class="rc-btn" data-holdcmd="right">
             <span style="font-size:1.35rem;color:var(--cyan);">➡️</span>දකුණට
@@ -398,16 +397,16 @@
         </div>
 
         <button class="btn btn-danger" style="width:100%;padding:13px;font-size:1rem;font-weight:900;letter-spacing:0.04em;" onclick="sendMotor('stop')">
-          🛑 EMERGENCY FULL STOP (හදිසි නැවතීම — SPACEBAR)
+          🛑 හදිසි පූර්ණ නැවතීම (SPACEBAR ඔබන්න)
         </button>
 
         <!-- Essential Emergency Actions & Remote Customer Screen Buttons -->
         <div style="width:100%;border-top:1px solid var(--border-subtle);padding-top:10px;">
-          <div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:7px;font-weight:700;">⚡ අත්‍යවශ්‍ය ක්ෂණික විධාන (Essential Quick Actions):</div>
+          <div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:7px;font-weight:700;">⚡ අත්‍යවශ්‍ය ක්ෂණික විධාන:</div>
           <div class="quick-grid">
             <button class="btn" onclick="dispatchStation('Kitchen')">🏠 කුස්සියට ගෙන්වන්න</button>
-            <button class="btn" onclick="remoteCustomerUi('open_menu', '')">🍽️ Fullscreen Menu දාන්න</button>
-            <button class="btn" onclick="remoteCustomerUi('close_menu', '')">🤖 Robot මූණ පෙන්නන්න</button>
+            <button class="btn" onclick="remoteCustomerUi('open_menu', '')">🍽️ පූර්ණ තිර මෙනුපත දාන්න</button>
+            <button class="btn" onclick="remoteCustomerUi('close_menu', '')">🤖 රොබෝ මූණ පෙන්නන්න</button>
             <button class="btn" onclick="quickSpeak('සමාවෙන්න, කරුණාකර රොබෝට යන්න පාර ඉඩ දෙන්න.')">📢 "පාර ඉඩ දෙන්න"</button>
             <button class="btn" onclick="quickSpeak('ආයුබෝවන්! සිරිදේවි හෝටලයට සාදරයෙන් පිළිගන්නවා.')">📢 "ආයුබෝවන්!"</button>
             <button class="btn" onclick="quickSpeak('ඔබේ කෑම ඇණවුම රැගෙන ආවා. කරුණාකර ලබාගන්න.')">📢 "කෑම ගෙනාවා"</button>
@@ -419,18 +418,18 @@
       <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="panel" style="display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>🔔 නව ඇණවුම් (Admin + Kitchen Live)</strong>
-            <button class="btn" style="padding:3px 9px;font-size:0.72rem;" onclick="switchTab('orders')">View All →</button>
+            <strong>🔔 නව ඇණවුම් (සජීවීව)</strong>
+            <button class="btn" style="padding:3px 9px;font-size:0.72rem;" onclick="switchTab('orders')">සියල්ල බලන්න →</button>
           </div>
           <div id="dashMiniOrders" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
         </div>
 
         <div class="panel" style="display:flex;flex-direction:column;gap:10px;">
-          <strong>🗣️ Live Chat & Custom Voice Announcer</strong>
+          <strong>🗣️ සජීවී සංවාද සහ රොබෝ ලවා කියවීම</strong>
           <div id="adminChatFeed" class="chat-feed"></div>
           <form id="announceForm" style="display:flex;gap:6px;">
-            <input id="announceInput" class="input-field" placeholder="රොබෝ ලවා කියවන්න (සිංහල/தமிழ்/EN)..." />
-            <button type="submit" class="btn btn-cyan">🔊 Speak</button>
+            <input id="announceInput" class="input-field" placeholder="රොබෝ ලවා කියවීමට මෙහි ලියන්න..." />
+            <button type="submit" class="btn btn-cyan">🔊 කියවන්න</button>
           </form>
         </div>
       </div>
@@ -443,16 +442,16 @@
   <section id="tab-orders" class="tab-page">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
       <div>
-        <h2 style="font-size:1.25rem;font-weight:800;">🔔 Live Customer Orders (Admin & Kitchen Synced)</h2>
+        <h2 style="font-size:1.25rem;font-weight:800;">🔔 සජීවී පාරිභෝගික ඇණවුම් සහ දවසේ ආදායම</h2>
         <p style="font-size:0.8rem;color:var(--text-muted);">
-          සියලුම ඇණවුම් <b>Admin</b> සහ <b>Kitchen</b> දෙකටම එකවර ලැබෙන අතර <b>WhatsApp (<span id="waNumLabel">0768886814</span>)</b> වෙත යැවිය හැක.
+          සියලුම ඇණවුම් <b>පාලක පුවරුවට</b> සහ <b>කුස්සියට</b> එකවර ලැබෙන අතර <b>WhatsApp (<span id="waNumLabel">0768886814</span>)</b> වෙත යැවිය හැක.
         </p>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <a href="/qr" target="_blank" class="btn" style="text-decoration:none;border-color:rgba(0,229,255,0.5);color:#7ef4ff;">🖨️ Print 8-Table QR Stickers</a>
+        <a href="/qr" target="_blank" class="btn" style="text-decoration:none;border-color:rgba(0,229,255,0.5);color:#7ef4ff;">🖨️ මේස 8 QR කාඩ්පත් මුද්‍රණය</a>
         <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;background:var(--bg-panel);padding:8px 13px;border-radius:12px;border:1px solid var(--border-cyan);cursor:pointer;">
           <input id="autoPopWaCheck" type="checkbox" style="accent-color:#10b981;" />
-          📲 Auto-Open WhatsApp (`0768886814`) on New Order
+          📲 නව ඇණවුමක් ආ විට WhatsApp (`0768886814`) ඉබේම විවෘත කරන්න
         </label>
       </div>
     </div>
@@ -460,19 +459,19 @@
     <!-- Daily Sales & Revenue Summary Report -->
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px;">
       <div class="panel" style="padding:12px 15px;">
-        <div style="font-size:0.74rem;color:var(--text-muted);">💰 දවසේ මුළු ආදායම (Total Sales)</div>
-        <div id="salesTotalRev" style="font-size:1.35rem;font-weight:900;color:var(--cyan);margin-top:2px;">LKR 0</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);">💰 දවසේ මුළු ආදායම</div>
+        <div id="salesTotalRev" style="font-size:1.35rem;font-weight:900;color:var(--cyan);margin-top:2px;">රු. 0</div>
       </div>
       <div class="panel" style="padding:12px 15px;">
-        <div style="font-size:0.74rem;color:var(--text-muted);">✅ සම්පූර්ණ කළ බිල් (Completed)</div>
-        <div id="salesCompletedRev" style="font-size:1.35rem;font-weight:900;color:#34d399;margin-top:2px;">LKR 0 (0)</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);">✅ අවසන් කළ බිල්වල එකතුව</div>
+        <div id="salesCompletedRev" style="font-size:1.35rem;font-weight:900;color:#34d399;margin-top:2px;">රු. 0 (0)</div>
       </div>
       <div class="panel" style="padding:12px 15px;">
-        <div style="font-size:0.74rem;color:var(--text-muted);">📋 මුළු ඇණවුම් ගණන (Total Orders)</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);">📋 මුළු ඇණවුම් ගණන</div>
         <div id="salesOrderCount" style="font-size:1.35rem;font-weight:900;color:#fcd34d;margin-top:2px;">0</div>
       </div>
       <div class="panel" style="padding:12px 15px;">
-        <div style="font-size:0.74rem;color:var(--text-muted);">🥘 වැඩිම අලෙවිය (Top Dish Today)</div>
+        <div style="font-size:0.74rem;color:var(--text-muted);">🥘 අද වැඩිම අලෙවියක් වූ ආහාරය</div>
         <div id="salesTopDish" style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-top:5px;">—</div>
       </div>
     </div>
@@ -489,67 +488,67 @@
       <div class="panel" style="display:flex;flex-direction:column;gap:13px;border-color:rgba(0,229,255,0.5);">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
           <div>
-            <h3 style="color:var(--cyan);font-size:1.08rem;">🎓 LIVE TEACHING MODE (පාර උගන්වන මාදිලිය — Tables 1–8)</h3>
+            <h3 style="color:var(--cyan);font-size:1.08rem;">🎓 රොබෝට පාර උගන්වන මාදිලිය (මේස 1–8 සහ කුස්සිය)</h3>
             <p style="font-size:0.75rem;color:var(--text-muted);">
-              රොබෝව කුස්සියේ තබා <b>⏺ Start Live Teaching</b> ඔබා, පහත බොත්තම් ඔබාගෙන (Hold-to-Drive) මේසය ලඟටම එළවන්න — ගතවූ තත්පර ගණන ඉබේම Record වේ!
+              රොබෝව කුස්සියේ තබා <b>⏺ පාර ඉගැන්වීම අරඹන්න</b> ඔබා, පහත බොත්තම් ඔබාගෙන මේසය ලඟටම එළවන්න — ගතවූ තත්පර ගණන ඉබේම සටහන් වේ!
             </p>
           </div>
           <span id="recBadge" class="status-pill" style="display:none;background:rgba(239,68,68,0.22);color:#fecaca;border-color:#ef4444;font-weight:900;">
-            ● RECORDING <span id="liveStopwatchTxt" style="margin-left:5px;">0.00s</span>
+            ● පටිගත වෙමින් <span id="liveStopwatchTxt" style="margin-left:5px;">0.00s</span>
           </span>
         </div>
 
         <!-- Navigation Strategy Selector -->
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:rgba(0,229,255,0.08);border:1px solid var(--border-cyan);flex-wrap:wrap;">
-          <span style="font-size:0.78rem;font-weight:700;">🧭 Autonomous Route Engine:</span>
+          <span style="font-size:0.78rem;font-weight:700;">🧭 ස්වයංක්‍රීය ගමන් ක්‍රමය:</span>
           <button id="useTaughtToggleBtn" class="btn btn-cyan" style="padding:5px 11px;font-size:0.76rem;" onclick="toggleUseTaughtMode()">
-            🎓 Taught Path + 3-Zone Obstacle Guard: ON
+            🎓 උගන්වන ලද පාර + බාධක ආරක්ෂාව: සක්‍රීයයි
           </button>
         </div>
 
         <!-- Station Selector + Start Live Recording -->
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <input id="stationNameInput" class="input-field" style="flex:1;min-width:170px;" value="Table 1" placeholder="Station Name (e.g. Table 1 .. Table 8, Kitchen)" />
-          <button id="liveTeachStartBtn" class="btn btn-cyan" onclick="toggleLiveTeachingSession()">⏺ Start Live Teaching</button>
+          <input id="stationNameInput" class="input-field" style="flex:1;min-width:170px;" value="Table 1" placeholder="ස්ථානය (උදා: Table 1 .. Table 8, Kitchen)" />
+          <button id="liveTeachStartBtn" class="btn btn-cyan" onclick="toggleLiveTeachingSession()">⏺ පාර ඉගැන්වීම අරඹන්න</button>
         </div>
 
         <div>
-          <label class="field-label">ඉගෙනගත් ස්ථාන (Click to Load / Edit):</label>
+          <label class="field-label">ඉගෙනගත් ස්ථාන (සංස්කරණය කිරීමට මේසය මත ඔබන්න):</label>
           <div id="teachStationPills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
         </div>
 
         <!-- Live Hold-to-Drive Teaching Pad -->
         <div style="padding:12px;border-radius:14px;background:rgba(6,12,24,0.88);border:1px solid var(--border-subtle);">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <span style="font-size:0.76rem;font-weight:800;color:#7ef4ff;">🕹️ Hold-to-Drive & Auto-Time Recorder</span>
-            <span id="activeDriveTimer" style="font-size:0.8rem;font-weight:900;color:#fcd34d;">⏱️ Ready</span>
+            <span style="font-size:0.76rem;font-weight:800;color:#7ef4ff;">🕹️ බොත්තම ඔබාගෙන එළවා පාර පටිගත කරන්න</span>
+            <span id="activeDriveTimer" style="font-size:0.8rem;font-weight:900;color:#fcd34d;">⏱️ සූදානම්</span>
           </div>
           <div class="rc-pad" style="margin:4px auto;">
             <button type="button" class="rc-btn" onclick="addTeachStep('left', 0.85)">
               <span style="font-size:1.1rem;color:var(--cyan);">↰</span>+90° වමට
             </button>
             <button type="button" class="rc-btn" data-teachhold="forward">
-              <span style="font-size:1.3rem;color:var(--cyan);">⬆️</span>ඉස්සරහට (Hold)
+              <span style="font-size:1.3rem;color:var(--cyan);">⬆️</span>ඉස්සරහට (ඔබාගෙන)
             </button>
             <button type="button" class="rc-btn" onclick="addTeachStep('right', 0.85)">
               <span style="font-size:1.1rem;color:var(--cyan);">↱</span>+90° දකුණට
             </button>
 
             <button type="button" class="rc-btn" data-teachhold="left">
-              <span style="font-size:1.3rem;color:var(--cyan);">⬅️</span>වමට (Hold)
+              <span style="font-size:1.3rem;color:var(--cyan);">⬅️</span>වමට (ඔබාගෙන)
             </button>
             <button type="button" class="rc-btn rc-stop" onclick="sendMotor('stop')">
-              <span style="font-size:1.3rem;">🛑</span>STOP
+              <span style="font-size:1.3rem;">🛑</span>නවතින්න
             </button>
             <button type="button" class="rc-btn" data-teachhold="right">
-              <span style="font-size:1.3rem;color:var(--cyan);">➡️</span>දකුණට (Hold)
+              <span style="font-size:1.3rem;color:var(--cyan);">➡️</span>දකුණට (ඔබාගෙන)
             </button>
 
             <button type="button" class="rc-btn" onclick="addTeachStep('left', 1.7)">
               <span style="font-size:1.1rem;color:var(--cyan);">↺</span>+180° හැරීම
             </button>
             <button type="button" class="rc-btn" data-teachhold="backward">
-              <span style="font-size:1.3rem;color:var(--cyan);">⬇️</span>පස්සට (Hold)
+              <span style="font-size:1.3rem;color:var(--cyan);">⬇️</span>පස්සට (ඔබාගෙන)
             </button>
             <button type="button" class="rc-btn" onclick="addTeachStep('forward', 2.0)">
               <span style="font-size:1.1rem;color:var(--cyan);">+2s</span>ඉස්සරහට
@@ -558,72 +557,72 @@
         </div>
 
         <div>
-          <label class="field-label">Recorded Path Steps (පියවර ඉවත් කිරීමට × ඔබන්න):</label>
+          <label class="field-label">සටහන් වූ ගමන් පියවර (පියවරක් මැකීමට × ඔබන්න):</label>
           <div id="visualPathSteps" style="display:flex;flex-wrap:wrap;gap:7px;min-height:44px;padding:10px;background:rgba(8,13,24,0.85);border-radius:12px;border:1px solid var(--border-subtle);"></div>
         </div>
 
         <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#a7f3d0;cursor:pointer;">
           <input id="autoReverseCheck" type="checkbox" checked style="accent-color:#10b981;" />
-          🔄 <b>Auto-Generate Return-to-Kitchen Path</b> (මේසයේ සිට ආපසු කුස්සියට එන පාරද ඉබේම සාදා Save කරන්න)
+          🔄 <b>මේසයේ සිට ආපසු කුස්සියට එන පාරද ඉබේම සාදා සුරකින්න</b>
         </label>
 
         <div style="display:flex;gap:9px;flex-wrap:wrap;">
-          <button class="btn btn-cyan" style="flex:1;" onclick="saveTaughtPath()">💾 Save Taught Path</button>
-          <button class="btn" onclick="testTaughtPath()">▶ Test Replay</button>
-          <button class="btn btn-danger" onclick="clearTeachSteps()">🗑️ Clear</button>
+          <button class="btn btn-cyan" style="flex:1;" onclick="saveTaughtPath()">💾 පාර සුරකින්න (Save)</button>
+          <button class="btn" onclick="testTaughtPath()">▶ ගමන් කර බලන්න</button>
+          <button class="btn btn-danger" onclick="clearTeachSteps()">🗑️ මකන්න</button>
         </div>
 
         <div style="font-size:0.74rem;color:var(--text-muted);background:rgba(0,229,255,0.06);padding:9px 11px;border-radius:10px;border:1px dashed rgba(0,229,255,0.3);">
-          🎙️ <b>කටහඬින් පාර ඉගැන්වීම (Voice Teaching):</b> Robot Siri ට කටහඬින් කියන්න:<br/>
+          🎙️ <b>කටහඬින් පාර ඉගැන්වීම:</b> රොබෝ සිරි ට කටහඬින් කියන්න:<br/>
           1) <i>"Table 4 පාර ඉගෙන ගන්න"</i> → 2) <i>"තත්පර 4ක් ඉස්සරහට යන්න"</i>, <i>"දකුණට හැරෙන්න"</i> → 3) <i>"මේ පාර save කරන්න"</i>!
         </div>
       </div>
 
       <!-- Right: System, Voice & WhatsApp 0768886814 Settings -->
       <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-        <h3 style="color:var(--cyan);">⚙️ SYSTEM & WHATSAPP (0768886814) SETTINGS</h3>
+        <h3 style="color:var(--cyan);">⚙️ පද්ධති, කටහඬ සහ WhatsApp (0768886814) සැකසුම්</h3>
 
         <div>
-          <label class="field-label">Motor Speed PWM: <strong id="pwmValLabel" style="color:var(--cyan);">180</strong></label>
+          <label class="field-label">රොබෝගේ මෝටර් වේගය (PWM): <strong id="pwmValLabel" style="color:var(--cyan);">180</strong></label>
           <input id="pwmSlider" type="range" min="80" max="255" value="180" style="width:100%;accent-color:#00e5ff;" />
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label class="field-label">Male Voice Rate</label>
+            <label class="field-label">කතා කරන වේගය</label>
             <select id="rateSelect" class="input-field">
-              <option value="-5%">Calm (-5%)</option>
-              <option value="+0%">Normal (0%)</option>
-              <option value="+5%" selected>Crisp Robot (+5%)</option>
-              <option value="+12%">Fast (+12%)</option>
+              <option value="-5%">සන්සුන් (-5%)</option>
+              <option value="+0%">සාමාන්‍ය (0%)</option>
+              <option value="+5%" selected>පැහැදිලි රොබෝ (+5%)</option>
+              <option value="+12%">වේගවත් (+12%)</option>
             </select>
           </div>
           <div>
-            <label class="field-label">Male Voice Pitch</label>
+            <label class="field-label">පිරිමි කටහඬේ ස්වරය</label>
             <select id="pitchSelect" class="input-field">
-              <option value="-8Hz">Deep Male Robot (-8Hz)</option>
-              <option value="-3Hz" selected>Natural Male Robot (-3Hz)</option>
-              <option value="+0Hz">Standard Male (0Hz)</option>
+              <option value="-8Hz">ගැඹුරු පිරිමි රොබෝ හඬ (-8Hz)</option>
+              <option value="-3Hz" selected>ස්වභාවික පිරිමි රොබෝ හඬ (-3Hz)</option>
+              <option value="+0Hz">සාමාන්‍ය පිරිමි හඬ (0Hz)</option>
             </select>
           </div>
         </div>
 
         <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:10px;">
-          <strong style="color:#34d399;font-size:0.9rem;">📲 WhatsApp Order Alert Configuration (0768886814)</strong>
+          <strong style="color:#34d399;font-size:0.9rem;">📲 WhatsApp ඇණවුම් පණිවිඩ සැකසුම් (0768886814)</strong>
           <div>
-            <label class="field-label">Owner WhatsApp Number (Sri Lanka)</label>
+            <label class="field-label">හිමිකරුගේ WhatsApp දුරකථන අංකය</label>
             <input id="waPhoneInput" class="input-field" value="0768886814" placeholder="0768886814" />
           </div>
           <div>
-            <label class="field-label">CallMeBot Free Auto-WhatsApp API Key (Optional — 100% Background Auto-Send)</label>
-            <input id="waApiKeyInput" class="input-field" placeholder="Enter CallMeBot apikey for silent background WhatsApp..." />
+            <label class="field-label">CallMeBot ස්වයංක්‍රීය WhatsApp API යතුර (අත්‍යවශ්‍ය නොවේ)</label>
+            <input id="waApiKeyInput" class="input-field" placeholder="CallMeBot API යතුර ඇත්නම් මෙහි යොදන්න..." />
             <span style="font-size:0.71rem;color:var(--text-muted);display:block;margin-top:4px;">
-              💡 Background එකෙන් ඉබේම WhatsApp මැසේජ් එන්න නම්: <code>0768886814</code> ෆෝන් එකෙන් <b>+34 644 71 81 99</b> ට <i>"I allow callmebot to send me messages"</i> කියලා WhatsApp දාලා ලැබෙන API Key එක මෙතන දාන්න.
+              💡 පසුබිමෙන් ඉබේම WhatsApp මැසේජ් යාමට: <code>0768886814</code> ෆෝන් එකෙන් <b>+34 644 71 81 99</b> අංකයට <i>"I allow callmebot to send me messages"</i> ලෙස WhatsApp පණිවිඩයක් යවා ලැබෙන අංකය මෙහි යොදන්න.
             </span>
           </div>
         </div>
 
-        <button class="btn btn-cyan" onclick="saveSystemSettings()">💾 Save All Settings</button>
+        <button class="btn btn-cyan" onclick="saveSystemSettings()">💾 සියලු සැකසුම් සුරකින්න</button>
       </div>
     </div>
   </section>
@@ -634,12 +633,12 @@
   <section id="tab-menu" class="tab-page">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
       <div>
-        <h2 style="font-size:1.25rem;">Siridevi Hotel — Deduplicated Food Menu</h2>
-        <p style="font-size:0.8rem;color:var(--text-muted);">Changes update Customer Fullscreen Menu & Gemini AI Brain immediately.</p>
+        <h2 style="font-size:1.25rem;">🍽️ සිරිදේවි හෝටලය — ආහාර මෙනුපත කළමනාකරණය</h2>
+        <p style="font-size:0.8rem;color:var(--text-muted);">මෙහි කරන වෙනස්කම් පාරිභෝගික මෙනුපතට සහ රොබෝ සිරිගේ කටහඬ මොළයට එසැණින් යාවත්කාලීන වේ.</p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-        <input id="adminMenuSearch" class="input-field" placeholder="Search 56 items..." style="width:210px;" oninput="renderAdminMenu()" />
-        <button class="btn btn-cyan" onclick="openMenuModal(null)">+ Add Menu Item</button>
+        <input id="adminMenuSearch" class="input-field" placeholder="ආහාර 56 අතරින් සොයන්න..." style="width:210px;" oninput="renderAdminMenu()" />
+        <button class="btn btn-cyan" onclick="openMenuModal(null)">+ අලුත් ආහාරයක් එක් කරන්න</button>
       </div>
     </div>
     <div id="adminMenuGrid" class="admin-menu-grid"></div>
@@ -648,52 +647,60 @@
   <!-- ADD / EDIT MENU ITEM MODAL -->
   <div id="menuModal" class="modal-backdrop">
     <form id="menuItemForm" class="modal-card">
-      <h3 style="font-size:1.2rem;font-weight:800;">Add / Edit Menu Item</h3>
+      <h3 style="font-size:1.2rem;font-weight:800;">ආහාර විස්තර එක් කිරීම / වෙනස් කිරීම</h3>
       <input type="hidden" id="editItemId" />
       <div>
-        <label class="field-label">Item Name (English)</label>
-        <input id="editNameEn" class="input-field" required placeholder="e.g. Chicken Kottu" />
+        <label class="field-label">ඉංග්‍රීසි නම (English)</label>
+        <input id="editNameEn" class="input-field" required placeholder="උදා: Chicken Kottu" />
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="field-label">Sinhala Name (සිංහල)</label>
+          <label class="field-label">සිංහල නම</label>
           <input id="editNameSi" class="input-field" placeholder="චිකන් කොත්තු" />
         </div>
         <div>
-          <label class="field-label">Tamil Name (தமிழ்)</label>
+          <label class="field-label">දෙමළ නම (தமிழ்)</label>
           <input id="editNameTa" class="input-field" placeholder="சிக்கன் கொத்து" />
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
-          <label class="field-label">Category</label>
+          <label class="field-label">කාණ්ඩය</label>
           <select id="editCategory" class="input-field">
-            <option>Short Eats</option><option>Rice & Curry</option><option>Kottu</option><option>Fried Rice</option><option>Noodles</option><option>Roti & Hoppers</option><option>Curries</option><option>Buns & Subs</option><option>Drinks</option>
+            <option value="Short Eats">කෙටි කෑම (Short Eats)</option>
+            <option value="Rice & Curry">බත් සහ කරි (Rice & Curry)</option>
+            <option value="Kottu">කොත්තු (Kottu)</option>
+            <option value="Fried Rice">ෆ්‍රයිඩ් රයිස් (Fried Rice)</option>
+            <option value="Noodles">නූඩ්ල්ස් (Noodles)</option>
+            <option value="Roti & Hoppers">රොටි සහ ආප්ප (Roti & Hoppers)</option>
+            <option value="Curries">ව්‍යංජන (Curries)</option>
+            <option value="Buns & Subs">බන් සහ සබ්මැරීන් (Buns & Subs)</option>
+            <option value="Drinks">බීම වර්ග (Drinks)</option>
           </select>
         </div>
         <div>
-          <label class="field-label">Price (LKR)</label>
+          <label class="field-label">මිල (රු.)</label>
           <input id="editPrice" type="number" min="0" class="input-field" required placeholder="900" />
         </div>
       </div>
       <div>
-        <label class="field-label">Food Image</label>
+        <label class="field-label">ආහාරයේ පින්තූරය</label>
         <div style="display:flex;gap:8px;align-items:center;">
           <input id="editPhotoUrl" class="input-field" placeholder="/static/foods/chicken_kottu.jpg" />
           <label class="btn" style="cursor:pointer;white-space:nowrap;">
-            Browse <input id="photoFileInput" type="file" accept="image/*" style="display:none;" onchange="uploadFoodPhoto(this)" />
+            තෝරන්න <input id="photoFileInput" type="file" accept="image/*" style="display:none;" onchange="uploadFoodPhoto(this)" />
           </label>
         </div>
       </div>
       <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;">
         <input id="editAvailable" type="checkbox" checked style="accent-color:#00e5ff;" />
-        Available for ordering
+        දැනට ඇණවුම් කිරීමට තිබේ
       </label>
       <div style="display:flex;justify-content:space-between;gap:10px;margin-top:6px;">
-        <button type="button" id="deleteItemBtn" class="btn btn-danger" style="display:none;" onclick="deleteCurrentMenuItem()">Delete</button>
+        <button type="button" id="deleteItemBtn" class="btn btn-danger" style="display:none;" onclick="deleteCurrentMenuItem()">ඉවත් කරන්න</button>
         <div style="display:flex;gap:8px;margin-left:auto;">
-          <button type="button" class="btn" onclick="closeMenuModal()">Cancel</button>
-          <button type="submit" class="btn btn-cyan">Save Item</button>
+          <button type="button" class="btn" onclick="closeMenuModal()">අවලංගු කරන්න</button>
+          <button type="submit" class="btn btn-cyan">සුරකින්න</button>
         </div>
       </div>
     </form>
@@ -819,23 +826,65 @@
       pollAdminLive();
     }
 
+    function fmtStationSi(name) {
+      if (!name) return '';
+      if (name === 'Kitchen') return 'කුස්සිය';
+      if (name === 'Bar') return 'බාර් එක';
+      if (name.startsWith('Table ')) return 'මේස අංක ' + name.slice(6);
+      if (name.startsWith('Return:Table ')) return 'ආපසු: මේස ' + name.slice(13);
+      if (name.startsWith('Return:')) return 'ආපසු: ' + fmtStationSi(name.slice(7));
+      return name;
+    }
+
+    const STATUS_SI = {
+      new: 'අලුත්',
+      preparing: 'පිසෙමින්',
+      ready: 'සූදානම්',
+      delivering: 'රැගෙන යයි',
+      completed: 'අවසන්'
+    };
+
+    const CMD_SI = {
+      forward: 'ඉදිරියට',
+      backward: 'පසුපසට',
+      left: 'වමට',
+      right: 'දකුණට',
+      stop: 'නවතන්න'
+    };
+
+    const PHASE_SI = {
+      STANDBY: 'සූදානම්',
+      DELIVERING: 'ඇණවුම රැගෙන යයි',
+      AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
+      RETURNING_KITCHEN: 'කුස්සියට එමින්',
+      PATROLLING: 'මුර සංචාරයේ'
+    };
+
+    const NAV_STATUS_SI = {
+      IDLE: 'සූදානම්',
+      MOVING: 'ගමන් කරයි',
+      TEACHING_REPLAY: 'උගන්වන ලද පාරේ යයි',
+      AVOIDING_OBSTACLE: 'බාධකය මඟහරියි!',
+      ARRIVED: 'ළඟා විය'
+    };
+
     function syncAutopilotButtons(ap) {
       AUTOPILOT_CFG = { ...AUTOPILOT_CFG, ...ap };
       const bAp = document.getElementById('btnToggleAutopilot');
       const bPat = document.getElementById('btnTogglePatrol');
-      bAp.textContent = `🤖 Full Autopilot: ${ap.enabled ? 'ON' : 'OFF'}`;
+      bAp.textContent = `🤖 ස්වයං පාලනය: ${ap.enabled ? 'සක්‍රීයයි' : 'අක්‍රීයයි'}`;
       bAp.classList.toggle('btn-cyan', !!ap.enabled);
-      bPat.textContent = `🔄 Auto-Patrol (1–8): ${ap.auto_patrol ? 'ON' : 'OFF'}`;
+      bPat.textContent = `🔄 මේස 1–8 මුර සංචාරය: ${ap.auto_patrol ? 'සක්‍රීයයි' : 'අක්‍රීයයි'}`;
       bPat.classList.toggle('btn-cyan', !!ap.auto_patrol);
 
       const badge = document.getElementById('apPhaseBadge');
       if (!ap.enabled) {
-        badge.textContent = '🕹️ MANUAL HOLD';
+        badge.textContent = '🕹️ අතින් පාලනය';
       } else if (ap.phase === 'AWAITING_PICKUP') {
-        badge.textContent = `🍽️ PICKUP @ ${ap.destination} (${ap.pickup_remaining_sec || 0}s)`;
+        badge.textContent = `🍽️ ${fmtStationSi(ap.destination)} (තත්. ${ap.pickup_remaining_sec || 0})`;
       } else {
-        const dest = ap.destination && ap.phase !== 'STANDBY' ? ` → ${ap.destination}` : '';
-        badge.textContent = `AUTO: ${ap.phase || 'STANDBY'}${dest}`;
+        const dest = ap.destination && ap.phase !== 'STANDBY' ? ` → ${fmtStationSi(ap.destination)}` : '';
+        badge.textContent = `ස්වයංක්‍රීය: ${PHASE_SI[ap.phase] || ap.phase || 'සූදානම්'}${dest}`;
       }
     }
 
@@ -918,11 +967,11 @@
         ctx.strokeStyle = isGoal ? '#34d399' : 'rgba(56, 189, 248, 0.55)';
         ctx.lineWidth = isGoal ? 2.2 : 1.3;
         ctx.beginPath();
-        ctx.roundRect(cx - 23, cy - 11, 46, 22, 6);
+        ctx.roundRect(cx - 25, cy - 11, 50, 22, 6);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = isGoal ? '#a7f3d0' : '#e2e8f0';
-        const shortLbl = name.startsWith('Table ') ? 'T' + name.slice(6) : name;
+        const shortLbl = name.startsWith('Table ') ? 'මේස ' + name.slice(6) : (name === 'Kitchen' ? 'කුස්සිය' : (name === 'Bar' ? 'බාර්' : name));
         ctx.fillText(shortLbl, cx, cy + 3.5);
       });
 
@@ -947,10 +996,11 @@
       ctx.fill();
       ctx.restore();
 
+      const navStTxt = NAV_STATUS_SI[nav.nav_status] || nav.nav_status || 'සූදානම්';
       document.getElementById('navPoseLabel').textContent =
-        `Status: ${nav.nav_status || 'IDLE'} • Pose: (${pose.x}, ${pose.y}) • Dodges: ${nav.avoidance_events || 0}`;
+        `තත්ත්වය: ${navStTxt} • ස්ථානය: (${pose.x}, ${pose.y}) • බාධක මඟහැරීම්: ${nav.avoidance_events || 0}`;
       document.getElementById('ros2Badge').textContent =
-        nav.ros2_bridge ? 'ROS2 rclpy /cmd_vel LIVE' : 'Built-in A* Nav Core (ROS2 Ready)';
+        nav.ros2_bridge ? 'ROS2 rclpy සක්‍රීයයි' : 'A* ස්වයංක්‍රීය මාර්ග පද්ධතිය සූදානම්';
 
       // Update 3-zone clearance bars
       const s = nav.sensors || { left_clear: 1, center_clear: 1, right_clear: 1, center_cm: 200 };
@@ -959,7 +1009,7 @@
         const bar = document.getElementById(barId);
         bar.style.width = pct + '%';
         bar.style.background = pct < 45 ? '#ef4444' : (pct < 70 ? '#f59e0b' : '#10b981');
-        document.getElementById(txtId).textContent = `${pct}% ${pct < 45 ? 'BLOCKED' : 'Clear'}`;
+        document.getElementById(txtId).textContent = `${pct}% ${pct < 45 ? 'බාධකයක්!' : 'නිදහස්'}`;
       };
       setZone('sensLeftBar', 'sensLeftTxt', s.left_clear);
       setZone('sensCenterBar', 'sensCenterTxt', s.center_clear);
@@ -1008,8 +1058,8 @@
     function syncUseTaughtBtn() {
       const btn = document.getElementById('useTaughtToggleBtn');
       btn.textContent = USE_TAUGHT_PATHS
-        ? '🎓 Taught Path + 3-Zone Obstacle Guard: ON'
-        : '🗺️ Pure 2D Grid A* Mode (Taught Paths OFF)';
+        ? '🎓 උගන්වන ලද පාර + බාධක ආරක්ෂාව: සක්‍රීයයි'
+        : '🗺️ 2D A* සිතියම් මාර්ගය පමණි (උගන්වන ලද පාර අක්‍රීයයි)';
       btn.classList.toggle('btn-cyan', USE_TAUGHT_PATHS);
     }
 
@@ -1055,11 +1105,11 @@
       const allNames = Object.keys(STATIONS);
       const mainNames = allNames.filter(n => !n.startsWith('Return:'));
       document.getElementById('dashStationsGrid').innerHTML = mainNames.map(n =>
-        `<button class="station-btn" onclick="dispatchStation('${n.replace(/'/g, "\\'")}')">${n.startsWith('Table') ? '🪑 ' : '📍 '}${n}</button>`
+        `<button class="station-btn" onclick="dispatchStation('${n.replace(/'/g, "\\'")}')">${n.startsWith('Table') ? '🪑 ' : '📍 '}${fmtStationSi(n)}</button>`
       ).join('');
 
       document.getElementById('teachStationPills').innerHTML = allNames.map(n =>
-        `<button class="btn" style="padding:4px 10px;font-size:0.75rem;${n.startsWith('Return:') ? 'border-color:rgba(16,185,129,0.4);color:#6ee7b7;' : ''}" onclick="loadStationForEdit('${n.replace(/'/g, "\\'")}')">${n.startsWith('Return:') ? '↩️ ' : '📍 '}${n}</button>`
+        `<button class="btn" style="padding:4px 10px;font-size:0.75rem;${n.startsWith('Return:') ? 'border-color:rgba(16,185,129,0.4);color:#6ee7b7;' : ''}" onclick="loadStationForEdit('${n.replace(/'/g, "\\'")}')">${n.startsWith('Return:') ? '↩️ ' : '📍 '}${fmtStationSi(n)}</button>`
       ).join('');
     }
 
@@ -1086,8 +1136,8 @@
         dishCounts[k] = (dishCounts[k] || 0) + Number(i.qty || 1);
       }));
       const topEntry = Object.entries(dishCounts).sort((a, b) => b[1] - a[1])[0];
-      document.getElementById('salesTotalRev').textContent = `LKR ${totalRev}`;
-      document.getElementById('salesCompletedRev').textContent = `LKR ${compRev} (${completedOrders.length})`;
+      document.getElementById('salesTotalRev').textContent = `රු. ${totalRev}`;
+      document.getElementById('salesCompletedRev').textContent = `රු. ${compRev} (${completedOrders.length})`;
       document.getElementById('salesOrderCount').textContent = ADMIN_ORDERS.length;
       document.getElementById('salesTopDish').textContent = topEntry ? `${topEntry[0]} (×${topEntry[1]})` : '—';
 
@@ -1099,14 +1149,14 @@
         mini.innerHTML = activeOrders.slice(0, 5).map(o => `
           <div style="padding:9px 11px;border-radius:11px;background:rgba(15,25,44,0.92);border:1px solid var(--border-cyan);font-size:0.8rem;display:flex;flex-direction:column;gap:5px;">
             <div style="display:flex;justify-content:space-between;font-weight:800;">
-              <span>🪑 ${o.table} (${o.id})</span>
-              <span style="color:var(--cyan);">Rs. ${o.total}</span>
+              <span>🪑 ${fmtStationSi(o.table)} (${o.id})</span>
+              <span style="color:var(--cyan);">රු. ${o.total}</span>
             </div>
             <div style="color:var(--text-muted);font-size:0.75rem;">
               ${(o.items || []).map(i => `${i.qty}× ${i.name_si || i.name}`).join(', ')}
             </div>
             <div style="display:flex;gap:6px;margin-top:2px;">
-              <button class="btn btn-cyan" style="flex:1;padding:4px 8px;font-size:0.73rem;" onclick="adminUpdateOrder('${o.id}', 'ready', true)">🚀 Auto-Deliver</button>
+              <button class="btn btn-cyan" style="flex:1;padding:4px 8px;font-size:0.73rem;" onclick="adminUpdateOrder('${o.id}', 'ready', true)">🚀 ස්වයංක්‍රීයව යවන්න</button>
               <a href="${o.whatsapp_url}" target="_blank" rel="noopener" class="btn" style="padding:4px 8px;font-size:0.73rem;text-decoration:none;color:#34d399;border-color:rgba(16,185,129,0.5);">📲 WhatsApp</a>
             </div>
           </div>
@@ -1116,28 +1166,28 @@
       // Full Orders Tab Grid
       const grid = document.getElementById('adminOrdersGrid');
       if (!ADMIN_ORDERS.length) {
-        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:36px;color:var(--text-muted);">No orders yet.</div>`;
+        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:36px;color:var(--text-muted);">තවමත් ඇණවුම් ලැබී නොමැත.</div>`;
         return;
       }
       grid.innerHTML = ADMIN_ORDERS.map(o => `
         <article class="admin-order-card" style="opacity:${o.status === 'completed' ? 0.6 : 1}">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong style="font-size:1.05rem;">🪑 ${o.table} <span style="font-size:0.75rem;color:var(--text-muted);">(${o.id})</span></strong>
-            <span class="status-pill">${o.status.toUpperCase()}</span>
+            <strong style="font-size:1.05rem;">🪑 ${fmtStationSi(o.table)} <span style="font-size:0.75rem;color:var(--text-muted);">(${o.id})</span></strong>
+            <span class="status-pill">${STATUS_SI[o.status] || o.status}</span>
           </div>
           <div style="font-size:0.74rem;color:var(--text-muted);">${o.created_at || ''}</div>
           <div style="display:flex;flex-direction:column;gap:4px;font-size:0.84rem;">
-            ${(o.items || []).map(it => `<div style="display:flex;justify-content:space-between;"><span>×${it.qty} ${it.name_si || it.name}</span><span>Rs. ${(it.price||0)*(it.qty||1)}</span></div>`).join('')}
+            ${(o.items || []).map(it => `<div style="display:flex;justify-content:space-between;"><span>×${it.qty} ${it.name_si || it.name}</span><span>රු. ${(it.price||0)*(it.qty||1)}</span></div>`).join('')}
           </div>
           <div style="display:flex;justify-content:space-between;font-weight:800;border-top:1px solid var(--border-subtle);padding-top:7px;">
-            <span>Total</span><span style="color:var(--cyan);">LKR ${o.total}</span>
+            <span>මුළු එකතුව</span><span style="color:var(--cyan);">රු. ${o.total}</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;">
-            <button class="btn" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'preparing', false)">🍳 Cooking</button>
-            <button class="btn btn-cyan" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'ready', true)">🚀 Auto-Deliver to ${o.table}</button>
-            <button class="btn" style="font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'completed', false)">✔️ Done</button>
+            <button class="btn" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'preparing', false)">🍳 පිසෙමින්</button>
+            <button class="btn btn-cyan" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'ready', true)">🚀 ${fmtStationSi(o.table)} වෙත යවන්න</button>
+            <button class="btn" style="font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'completed', false)">✔️ අවසන්</button>
             <a href="${o.whatsapp_url}" target="_blank" rel="noopener" class="btn" style="width:100%;text-decoration:none;border-color:rgba(16,185,129,0.55);color:#34d399;font-size:0.78rem;">
-              📲 WhatsApp (0768886814) ${o.whatsapp_sent ? '✓ Auto-Sent' : '→ Send Order Msg'}
+              📲 WhatsApp (0768886814) ${o.whatsapp_sent ? '✓ ස්වයංක්‍රීයව යවන ලදී' : '→ පණිවිඩය යවන්න'}
             </a>
           </div>
         </article>
@@ -1161,7 +1211,7 @@
         const orders = await ordRes.json();
 
         document.querySelectorAll('[data-amode]').forEach(c => c.classList.toggle('active', c.dataset.amode === st.mode));
-        document.getElementById('bridgeInfo').textContent = `ESP32: ${st.esp32_bridge || 'ready'} • Phone: ${st.phone_connected ? 'LIVE' : 'Standby'}`;
+        document.getElementById('bridgeInfo').textContent = `ESP32: ${st.esp32_bridge || 'සූදානම්'} • දුරකථනය: ${st.phone_connected ? 'සජීවී' : 'පොරොත්තුවෙන්'}`;
 
         if (st.battery) {
           const bp = document.getElementById('adminBatPill');
@@ -1251,7 +1301,7 @@
         })
       });
       document.getElementById('waNumLabel').textContent = waPhone;
-      alert('System, Voice & WhatsApp (0768886814) settings saved!');
+      alert('පද්ධති, කටහඬ සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
     }
 
     // Wire Live Hold-to-Drive Stopwatch Teaching Buttons ([data-teachhold])
@@ -1270,7 +1320,7 @@
         clearInterval(holdTeachTimer);
         holdTeachTimer = setInterval(() => {
           const sec = ((performance.now() - holdTeachStartMs) / 1000).toFixed(2);
-          document.getElementById('activeDriveTimer').textContent = `⏱️ ${cmd.toUpperCase()}: ${sec}s`;
+          document.getElementById('activeDriveTimer').textContent = `⏱️ ${CMD_SI[cmd] || cmd}: තත්පර ${sec}`;
           document.getElementById('liveStopwatchTxt').textContent = `${sec}s`;
         }, 50);
       };
@@ -1283,7 +1333,7 @@
         const dur = Number(((performance.now() - holdTeachStartMs) / 1000).toFixed(2));
         holdTeachCmd = null;
         sendMotor('stop');
-        document.getElementById('activeDriveTimer').textContent = `⏱️ Recorded ${cmd.toUpperCase()} (${dur}s)`;
+        document.getElementById('activeDriveTimer').textContent = `⏱️ සටහන් විය: ${CMD_SI[cmd] || cmd} (තත්. ${dur})`;
         if (dur >= 0.08) {
           TEACH_STEPS.push({ cmd, duration: dur });
           renderTeachSteps();
@@ -1298,7 +1348,7 @@
 
     async function toggleLiveTeachingSession(forceStart = null) {
       const name = document.getElementById('stationNameInput').value.trim();
-      if (!name) return alert('Enter a station name first (e.g. Table 1)!');
+      if (!name) return alert('කරුණාකර පළමුව ස්ථානයක් තෝරන්න හෝ නම ඇතුළත් කරන්න (උදා: Table 1)!');
       const next = forceStart !== null ? forceStart : !LIVE_TEACHING_ACTIVE;
       LIVE_TEACHING_ACTIVE = next;
       const btn = document.getElementById('liveTeachStartBtn');
@@ -1306,7 +1356,7 @@
         TEACH_STEPS = [];
         renderTeachSteps();
         document.getElementById('recBadge').style.display = 'inline-flex';
-        btn.textContent = '⏹ Pause Recording';
+        btn.textContent = '⏹ පටිගත කිරීම නවතන්න';
         await fetch('/api/teach/live', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1314,7 +1364,7 @@
         });
       } else {
         document.getElementById('recBadge').style.display = 'none';
-        btn.textContent = '⏺ Start Live Teaching';
+        btn.textContent = '⏺ පාර ඉගැන්වීම අරඹන්න';
         sendMotor('stop');
       }
     }
@@ -1341,8 +1391,8 @@
       TEACH_STEPS = [];
       LIVE_TEACHING_ACTIVE = false;
       document.getElementById('recBadge').style.display = 'none';
-      document.getElementById('liveTeachStartBtn').textContent = '⏺ Start Live Teaching';
-      document.getElementById('activeDriveTimer').textContent = '⏱️ Cleared';
+      document.getElementById('liveTeachStartBtn').textContent = '⏺ පාර ඉගැන්වීම අරඹන්න';
+      document.getElementById('activeDriveTimer').textContent = '⏱️ පියවර මකා දමන ලදී';
       renderTeachSteps();
       await fetch('/api/teach/live', {
         method: 'POST',
@@ -1354,17 +1404,17 @@
     function renderTeachSteps() {
       const box = document.getElementById('visualPathSteps');
       if (!TEACH_STEPS.length) {
-        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">No steps recorded yet — Hold a direction button above to drive & record!</span>`;
+        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">තවමත් පියවර පටිගත කර නොමැත — ඉහත දිශා බොත්තමක් ඔබාගෙන රොබෝව ධාවනය කරන්න!</span>`;
         return;
       }
       box.innerHTML = TEACH_STEPS.map((s, idx) =>
-        `<span class="step-chip">${idx + 1}. ${s.cmd.toUpperCase()} (${s.duration}s) <button type="button" onclick="removeTeachStep(${idx})" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:900;margin-left:3px;">×</button></span>`
+        `<span class="step-chip">${idx + 1}. ${CMD_SI[s.cmd] || s.cmd} (තත්. ${s.duration}) <button type="button" onclick="removeTeachStep(${idx})" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:900;margin-left:3px;">×</button></span>`
       ).join(' → ');
     }
 
     async function saveTaughtPath() {
       const name = document.getElementById('stationNameInput').value.trim();
-      if (!name) return alert('Enter a station name (e.g. Table 8)!');
+      if (!name) return alert('කරුණාකර ස්ථානයේ නම ඇතුළත් කරන්න (උදා: Table 8)!');
       const autoReverse = document.getElementById('autoReverseCheck').checked;
       const res = await fetch('/api/teach/live', {
         method: 'POST',
@@ -1372,20 +1422,20 @@
         body: JSON.stringify({ action: 'save', station: name, steps: TEACH_STEPS, auto_reverse: autoReverse })
       });
       const data = await res.json();
-      if (!data.ok) return alert(data.error || 'Could not save taught path');
+      if (!data.ok) return alert(data.error || 'පාර සුරැකීමට නොහැකි විය');
       STATIONS = data.stations || STATIONS;
       LIVE_TEACHING_ACTIVE = false;
       document.getElementById('recBadge').style.display = 'none';
-      document.getElementById('liveTeachStartBtn').textContent = '⏺ Start Live Teaching';
+      document.getElementById('liveTeachStartBtn').textContent = '⏺ පාර ඉගැන්වීම අරඹන්න';
       document.getElementById('activeDriveTimer').textContent = data.auto_reverse_saved
-        ? `✅ Saved ${name} + Auto-Return (${data.reverse_station})!`
-        : `✅ Saved ${name}!`;
+        ? `✅ ${fmtStationSi(name)} + ආපසු කුස්සියට එන පාර සුරකින ලදී!`
+        : `✅ ${fmtStationSi(name)} සාර්ථකව සුරකින ලදී!`;
       renderStations();
     }
 
     async function testTaughtPath() {
       const name = document.getElementById('stationNameInput').value.trim();
-      if (!name) return alert('Select a station first!');
+      if (!name) return alert('කරුණාකර පළමුව ස්ථානයක් තෝරන්න!');
       await dispatchStation(name);
     }
 
@@ -1403,11 +1453,11 @@
           <img src="${m.photo}" alt="${m.name}" loading="lazy" />
           <div style="padding:11px;display:flex;flex-direction:column;gap:6px;flex:1;justify-content:space-between;">
             <div>
-              <div style="font-size:0.78rem;color:var(--cyan);font-weight:800;">LKR ${m.price} • ${m.category}</div>
+              <div style="font-size:0.78rem;color:var(--cyan);font-weight:800;">රු. ${m.price} • ${m.category}</div>
               <div style="font-weight:700;font-size:0.92rem;margin-top:2px;">${m.name_si || m.name}</div>
               <div style="font-size:0.76rem;color:var(--text-muted);">${m.name}</div>
             </div>
-            <button class="btn" style="width:100%;margin-top:6px;font-size:0.8rem;" onclick="openMenuModal('${m.id}')">✏️ Edit Item</button>
+            <button class="btn" style="width:100%;margin-top:6px;font-size:0.8rem;" onclick="openMenuModal('${m.id}')">✏️ වෙනස් කරන්න</button>
           </div>
         </article>
       `).join('');
@@ -1461,7 +1511,7 @@
 
     async function deleteCurrentMenuItem() {
       const id = document.getElementById('editItemId').value;
-      if (!id || !confirm('Delete this menu item?')) return;
+      if (!id || !confirm('මෙම ආහාර අයිතමය මෙනුපතෙන් ඉවත් කරන්නද?')) return;
       const res = await fetch('/api/menu', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
