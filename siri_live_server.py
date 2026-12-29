@@ -125,6 +125,8 @@ DEFAULT_SETTINGS = {
     "autopilot_enabled": True,
     "auto_patrol": False,
     "auto_return_kitchen": True,
+    "use_taught_paths": True,
+    "station_coords": {},
     "pickup_wait_sec": 20,
     "voice_si": "si-LK-SameeraNeural",
     "voice_ta": "ta-LK-KumarNeural",
@@ -414,10 +416,57 @@ def save_stations(stations: dict) -> None:
     bridge_request("/api/v1/commands", "POST", stations)
 
 
-def execute_motor_command(cmd_name: str, speed: int | None = None) -> dict:
+LIVE_TEACH_WATCH = {"cmd": None, "start_ts": 0.0}
+
+
+def compute_reverse_return_steps(steps: list[dict]) -> list[dict]:
+    """
+    Generate an automatic forward-facing return-to-Kitchen path from a taught Kitchen -> Table path:
+    Turns 180 deg, replays moves in reverse order with left/right turns inverted (keeping Front Camera facing forward!),
+    then turns 180 deg at Kitchen so the robot faces the dining hall ready for the next order.
+    """
+    core = [s for s in (steps or []) if isinstance(s, dict) and s.get("cmd") in ("forward", "backward", "left", "right")]
+    if not core:
+        return [{"cmd": "backward", "duration": 2.5}, {"cmd": "stop", "duration": 0.2}]
+    rev: list[dict] = [{"cmd": "left", "duration": 1.7}]
+    for s in reversed(core):
+        c = s["cmd"]
+        dur = round(float(s.get("duration", 1.0)), 2)
+        if c == "left":
+            rev.append({"cmd": "right", "duration": dur})
+        elif c == "right":
+            rev.append({"cmd": "left", "duration": dur})
+        else:
+            rev.append({"cmd": c, "duration": dur})
+    rev.append({"cmd": "left", "duration": 1.7})
+    rev.append({"cmd": "stop", "duration": 0.2})
+    return rev
+
+
+def _flush_live_teach_watch() -> None:
+    """Flush active hold-to-drive stopwatch move into ROBOT_STATE['teaching_steps'] when recording live."""
+    prev_cmd = LIVE_TEACH_WATCH.get("cmd")
+    t0 = float(LIVE_TEACH_WATCH.get("start_ts") or 0.0)
+    if prev_cmd and t0 > 0:
+        dur = round(time.time() - t0, 2)
+        if 0.08 <= dur <= 30.0 and ROBOT_STATE.get("teaching_station"):
+            ROBOT_STATE["teaching_steps"].append({"cmd": prev_cmd, "duration": dur})
+    LIVE_TEACH_WATCH["cmd"] = None
+    LIVE_TEACH_WATCH["start_ts"] = 0.0
+
+
+def execute_motor_command(cmd_name: str, speed: int | None = None, record_teach: bool = False) -> dict:
     settings = load_settings()
     spd = speed if speed is not None else int(settings.get("motor_speed", 180))
     with STATE_LOCK:
+        if record_teach and ROBOT_STATE.get("teaching_station"):
+            if cmd_name == "stop":
+                _flush_live_teach_watch()
+            elif LIVE_TEACH_WATCH.get("cmd") != cmd_name:
+                _flush_live_teach_watch()
+                LIVE_TEACH_WATCH["cmd"] = cmd_name
+                LIVE_TEACH_WATCH["start_ts"] = time.time()
+
         if cmd_name == "stop":
             MOTION_TOKEN["id"] += 1
             ROBOT_STATE["mode"] = "IDLE"
@@ -493,6 +542,8 @@ def push_robot_speech(text: str, lang: str = "si", emotion: str = "excited") -> 
 
 
 def run_station_route(station_name: str, on_arrived=None) -> dict:
+    settings = load_settings()
+    NAV_ENGINE.load_station_coords(settings.get("station_coords") or {})
     stations = load_stations()
     matched_name = station_name
     for k in stations:
@@ -501,6 +552,7 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
             break
 
     with STATE_LOCK:
+        prev_table = ROBOT_STATE.get("active_table")
         MOTION_TOKEN["id"] += 1
         ROBOT_STATE["mode"] = "MOVING"
         ROBOT_STATE["moving_target"] = matched_name
@@ -522,14 +574,29 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
             emotion="alert",
         )
 
+    taught_steps = None
+    if settings.get("use_taught_paths", True):
+        if matched_name == "Kitchen" and prev_table and f"Return:{prev_table}" in stations:
+            taught_steps = stations[f"Return:{prev_table}"]
+        elif matched_name in stations:
+            taught_steps = stations[matched_name]
+
     # Also notify ESP32 taught-route runner if connected
     bridge_request("/api/v1/run", "POST", {"name": matched_name})
     nav_res = NAV_ENGINE.navigate_to_station(
         matched_name,
         on_arrived=_on_nav_arrived,
         on_blocked_voice=_on_nav_blocked,
+        taught_steps=taught_steps,
     )
-    return {"ok": True, "station": matched_name, "waypoints": nav_res.get("waypoints", 0), "path": nav_res.get("path", [])}
+    return {
+        "ok": True,
+        "station": matched_name,
+        "mode": nav_res.get("mode", "ASTAR_GRID"),
+        "waypoints": nav_res.get("waypoints", 0),
+        "taught_steps": nav_res.get("taught_steps", 0),
+        "path": nav_res.get("path", []),
+    }
 
 
 def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
@@ -1613,7 +1680,7 @@ def api_motor(cmd_name: str):
     if cmd_name == "stop":
         NAV_ENGINE.stop_navigation()
     body = request.get_json(silent=True) or {}
-    return jsonify(execute_motor_command(cmd_name, speed=body.get("speed")))
+    return jsonify(execute_motor_command(cmd_name, speed=body.get("speed"), record_teach=True))
 
 
 @app.route("/api/motor/maneuver", methods=["POST"])
@@ -1657,6 +1724,101 @@ def api_admin_remote_ui():
     return jsonify({"ok": True, "action": action, "value": value})
 
 
+@app.route("/api/teach/live", methods=["GET", "POST"])
+def api_teach_live():
+    """
+    Full Multi-Modal Teaching Mode API:
+    - action='start': Begin live Hold-to-Drive / Voice stopwatch recording for a station (e.g., 'Table 3')
+    - action='save': Save taught steps + optional Auto-Reverse Return-to-Kitchen path ('Return:Table 3')
+    - action='cancel': Stop and discard active teaching buffer
+    - action='pin_map': Pin exact (x, y) coordinates of any Table/Station on the 24x16 2D Hotel Map
+    - action='mode': Toggle use_taught_paths (Taught Path + Obstacle Guard vs Pure 2D Grid A*)
+    """
+    if request.method == "GET":
+        settings = load_settings()
+        return jsonify({
+            "ok": True,
+            "teaching_station": ROBOT_STATE.get("teaching_station"),
+            "teaching_steps": ROBOT_STATE.get("teaching_steps", []),
+            "use_taught_paths": bool(settings.get("use_taught_paths", True)),
+            "stations": load_stations(),
+            "nav": NAV_ENGINE.snapshot(),
+        })
+
+    body = request.get_json(silent=True) or {}
+    action = (body.get("action") or "").strip().lower()
+    station = (body.get("station") or "").strip()
+
+    if action == "start":
+        if not station:
+            return jsonify({"ok": False, "error": "Station name required"}), 400
+        NAV_ENGINE.stop_navigation()
+        with STATE_LOCK:
+            LIVE_TEACH_WATCH["cmd"] = None
+            LIVE_TEACH_WATCH["start_ts"] = 0.0
+            ROBOT_STATE["teaching_station"] = station
+            ROBOT_STATE["teaching_steps"] = []
+        return jsonify({"ok": True, "teaching_station": station, "teaching_steps": []})
+
+    if action == "cancel":
+        with STATE_LOCK:
+            LIVE_TEACH_WATCH["cmd"] = None
+            LIVE_TEACH_WATCH["start_ts"] = 0.0
+            ROBOT_STATE["teaching_station"] = None
+            ROBOT_STATE["teaching_steps"] = []
+        execute_motor_command("stop")
+        return jsonify({"ok": True, "teaching_station": None})
+
+    if action == "save":
+        with STATE_LOCK:
+            _flush_live_teach_watch()
+            target_st = station or ROBOT_STATE.get("teaching_station") or ""
+            recorded = list(body.get("steps") or ROBOT_STATE.get("teaching_steps") or [])
+            ROBOT_STATE["teaching_station"] = None
+            ROBOT_STATE["teaching_steps"] = []
+        if not target_st:
+            return jsonify({"ok": False, "error": "No station selected to save"}), 400
+        if not recorded:
+            return jsonify({"ok": False, "error": "No steps recorded yet"}), 400
+        if recorded[-1].get("cmd") != "stop":
+            recorded.append({"cmd": "stop", "duration": 0.2})
+
+        stations = load_stations()
+        stations[target_st] = recorded
+        auto_rev = bool(body.get("auto_reverse", True))
+        rev_steps = []
+        if auto_rev and target_st.lower() != "kitchen" and not target_st.startswith("Return:"):
+            rev_steps = compute_reverse_return_steps(recorded)
+            stations[f"Return:{target_st}"] = rev_steps
+        save_stations(stations)
+        return jsonify({
+            "ok": True,
+            "saved_station": target_st,
+            "steps_count": len(recorded),
+            "auto_reverse_saved": bool(rev_steps),
+            "reverse_station": f"Return:{target_st}" if rev_steps else "",
+            "stations": stations,
+        })
+
+    if action == "pin_map":
+        if not station or "x" not in body or "y" not in body:
+            return jsonify({"ok": False, "error": "station, x, y required"}), 400
+        gx, gy = int(body["x"]), int(body["y"])
+        updated_coords = NAV_ENGINE.set_station_coord(station, gx, gy)
+        settings = load_settings()
+        sc = dict(settings.get("station_coords") or {})
+        sc[station] = [max(0, min(23, gx)), max(0, min(15, gy))]
+        save_settings({"station_coords": sc})
+        return jsonify({"ok": True, "station": station, "coord": sc[station], "nav": NAV_ENGINE.snapshot()})
+
+    if action == "mode":
+        use_taught = bool(body.get("use_taught_paths", True))
+        save_settings({"use_taught_paths": use_taught})
+        return jsonify({"ok": True, "use_taught_paths": use_taught})
+
+    return jsonify({"ok": False, "error": "Unknown teach action"}), 400
+
+
 @app.route("/api/stations", methods=["GET", "POST"])
 def api_stations():
     if request.method == "GET":
@@ -1666,10 +1828,16 @@ def api_stations():
     name = (body.get("name") or "").strip()
     if body.get("action") == "delete" and name in stations:
         stations.pop(name, None)
+        stations.pop(f"Return:{name}", None)
         save_stations(stations)
         return jsonify({"ok": True, "stations": stations})
     if name:
-        stations[name] = body.get("steps") or [{"cmd": "forward", "duration": 2.0}, {"cmd": "stop", "duration": 0.2}]
+        steps = body.get("steps") or [{"cmd": "forward", "duration": 2.0}, {"cmd": "stop", "duration": 0.2}]
+        if steps[-1].get("cmd") != "stop":
+            steps.append({"cmd": "stop", "duration": 0.2})
+        stations[name] = steps
+        if body.get("auto_reverse", True) and name.lower() != "kitchen" and not name.startswith("Return:"):
+            stations[f"Return:{name}"] = compute_reverse_return_steps(steps)
         save_stations(stations)
     return jsonify({"ok": True, "stations": stations})
 

@@ -75,9 +75,12 @@ class AutonomousNavigator:
         self.ros2 = Ros2OptionalBridge()
         self.lock = threading.Lock()
 
+        # Custom-teachable station coordinates on 24x16 grid
+        self.stations: dict[str, tuple[int, int]] = dict(STATION_COORDS)
+
         # Robot Pose on 24x16 grid
-        self.pose_x = float(STATION_COORDS["Kitchen"][0])
-        self.pose_y = float(STATION_COORDS["Kitchen"][1])
+        self.pose_x = float(self.stations["Kitchen"][0])
+        self.pose_y = float(self.stations["Kitchen"][1])
         self.heading_deg = 0.0  # 0 = +X (East/Hallway), 90 = +Y (South), -90 = -Y (North), 180 = -X (West/Kitchen)
 
         # Dynamic temporary obstacles {(gx, gy): expiry_unix_ts}
@@ -95,10 +98,28 @@ class AutonomousNavigator:
         self.planned_path: list[tuple[int, int]] = []
         self.goal_name: str | None = None
         self.goal_xy: tuple[int, int] | None = None
-        self.nav_status: str = "IDLE"  # IDLE, NAVIGATING, AVOIDING_OBSTACLE, BLOCKED_WAITING, ARRIVED
+        self.nav_status: str = "IDLE"  # IDLE, NAVIGATING, TAUGHT_REPLAY, AVOIDING_OBSTACLE, BLOCKED_WAITING, ARRIVED
         self.avoidance_events: int = 0
         self._abort_flag = False
         self._nav_thread: threading.Thread | None = None
+
+    def set_station_coord(self, name: str, gx: int, gy: int) -> dict[str, tuple[int, int]]:
+        gx = max(0, min(GRID_W - 1, int(gx)))
+        gy = max(0, min(GRID_H - 1, int(gy)))
+        with self.lock:
+            self.stations[name] = (gx, gy)
+            return dict(self.stations)
+
+    def load_station_coords(self, mapping: dict) -> None:
+        if not isinstance(mapping, dict):
+            return
+        with self.lock:
+            for k, v in mapping.items():
+                if isinstance(v, (list, tuple)) and len(v) == 2:
+                    self.stations[str(k)] = (
+                        max(0, min(GRID_W - 1, int(v[0]))),
+                        max(0, min(GRID_H - 1, int(v[1]))),
+                    )
 
     def _cleanup_expired_obstacles(self) -> None:
         now = time.time()
@@ -109,8 +130,7 @@ class AutonomousNavigator:
     def add_dynamic_obstacle(self, gx: int, gy: int, ttl_sec: float = 25.0) -> None:
         gx = max(0, min(GRID_W - 1, int(gx)))
         gy = max(0, min(GRID_H - 1, int(gy)))
-        # Never block exact station anchor cells permanently
-        if (gx, gy) in STATION_COORDS.values():
+        if (gx, gy) in self.stations.values():
             ttl_sec = min(ttl_sec, 6.0)
         with self.lock:
             self.dynamic_obstacles[(gx, gy)] = time.time() + ttl_sec
@@ -196,15 +216,19 @@ class AutonomousNavigator:
         station_name: str,
         on_arrived: Callable[[str], None] | None = None,
         on_blocked_voice: Callable[[str], None] | None = None,
+        taught_steps: list[dict] | None = None,
     ) -> dict:
-        """Autonomously plan A* path and drive to target station while actively dodging obstacles."""
+        """
+        Autonomously drive to target station using either:
+        - Taught Path Replay + 3-Zone Active Obstacle Pause/Resume Guard (when custom taught_steps exist), OR
+        - 2D Grid A* Shortest-Path Planner with Active Obstacle Dodging.
+        """
         self.stop_navigation()
         time.sleep(0.06)
 
-        goal_xy = STATION_COORDS.get(station_name)
+        goal_xy = self.stations.get(station_name)
         if goal_xy is None:
-            # Fuzzy case-insensitive lookup
-            for k, v in STATION_COORDS.items():
+            for k, v in self.stations.items():
                 if k.lower() == station_name.lower():
                     station_name = k
                     goal_xy = v
@@ -214,13 +238,80 @@ class AutonomousNavigator:
 
         start_xy = (int(round(self.pose_x)), int(round(self.pose_y)))
         path = self.compute_astar_path(start_xy, goal_xy)
+        valid_taught = [
+            s for s in (taught_steps or [])
+            if isinstance(s, dict) and str(s.get("cmd", "")).lower() in ("forward", "backward", "left", "right", "stop")
+        ]
 
         with self.lock:
             self._abort_flag = False
             self.goal_name = station_name
             self.goal_xy = goal_xy
             self.planned_path = path
-            self.nav_status = "NAVIGATING"
+            self.nav_status = "TAUGHT_REPLAY" if valid_taught else "NAVIGATING"
+
+        def _taught_replay_loop():
+            last_voice_warn = 0.0
+            total_dur = max(0.2, sum(float(s.get("duration", 0.2)) for s in valid_taught))
+            elapsed_total = 0.0
+            sx, sy = float(start_xy[0]), float(start_xy[1])
+
+            for step in valid_taught:
+                if self._abort_flag:
+                    break
+                cmd = str(step.get("cmd", "stop")).lower()
+                rem = max(0.05, min(25.0, float(step.get("duration", 1.0))))
+                spd = step.get("speed")
+
+                if cmd == "stop":
+                    self.motor_cb("stop", None)
+                    self.ros2.publish_cmd_vel(0.0, 0.0)
+                    time.sleep(min(rem, 0.5))
+                    continue
+
+                self.motor_cb(cmd, spd)
+                while rem > 0 and not self._abort_flag:
+                    with self.lock:
+                        sens = dict(self.sensors)
+                    fresh = (time.time() - sens["updated_ts"]) < 4.0
+                    center_blocked = fresh and cmd == "forward" and (sens["center_clear"] < 0.42 or sens["center_cm"] < 45)
+
+                    if center_blocked:
+                        self.motor_cb("stop", None)
+                        self.ros2.publish_cmd_vel(0.0, 0.0)
+                        with self.lock:
+                            self.nav_status = "BLOCKED_WAITING"
+                            self.avoidance_events += 1
+                        if on_blocked_voice and (time.time() - last_voice_warn) > 7.5:
+                            last_voice_warn = time.time()
+                            on_blocked_voice(station_name)
+                        time.sleep(0.25)
+                        if not self._abort_flag:
+                            self.motor_cb(cmd, spd)
+                        continue
+
+                    with self.lock:
+                        self.nav_status = "TAUGHT_REPLAY"
+                    dt = min(0.08, rem)
+                    time.sleep(dt)
+                    rem -= dt
+                    elapsed_total += dt
+                    frac = min(1.0, elapsed_total / total_dur)
+                    idx = min(len(path) - 1, int(round(frac * (len(path) - 1))))
+                    wp = path[idx]
+                    with self.lock:
+                        self.pose_x = sx + (goal_xy[0] - sx) * frac if len(path) <= 2 else float(wp[0])
+                        self.pose_y = sy + (goal_xy[1] - sy) * frac if len(path) <= 2 else float(wp[1])
+
+            self.motor_cb("stop", None)
+            self.ros2.publish_cmd_vel(0.0, 0.0)
+            if not self._abort_flag:
+                with self.lock:
+                    self.pose_x, self.pose_y = float(goal_xy[0]), float(goal_xy[1])
+                    self.nav_status = "ARRIVED"
+                    self.planned_path = [goal_xy]
+                if on_arrived:
+                    on_arrived(station_name)
 
         def _drive_loop():
             last_voice_warn = 0.0
@@ -316,9 +407,17 @@ class AutonomousNavigator:
             self.motor_cb("stop", None)
             self.ros2.publish_cmd_vel(0.0, 0.0)
 
-        self._nav_thread = threading.Thread(target=_drive_loop, daemon=True)
+        target_fn = _taught_replay_loop if valid_taught else _drive_loop
+        self._nav_thread = threading.Thread(target=target_fn, daemon=True)
         self._nav_thread.start()
-        return {"ok": True, "goal": station_name, "waypoints": len(path), "path": path}
+        return {
+            "ok": True,
+            "goal": station_name,
+            "mode": "TAUGHT_REPLAY" if valid_taught else "ASTAR_GRID",
+            "waypoints": len(path),
+            "taught_steps": len(valid_taught),
+            "path": path,
+        }
 
     def snapshot(self) -> dict:
         self._cleanup_expired_obstacles()
@@ -326,7 +425,7 @@ class AutonomousNavigator:
             return {
                 "grid_w": GRID_W,
                 "grid_h": GRID_H,
-                "stations": STATION_COORDS,
+                "stations": dict(self.stations),
                 "pose": {
                     "x": round(self.pose_x, 2),
                     "y": round(self.pose_y, 2),

@@ -219,9 +219,9 @@
     </div>
 
     <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">🕹️ Emergency Control & Cam</button>
+      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">🕹️ Auto-Nav & Control</button>
+      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">🎓 Teaching Mode (පාර ඉගැන්වීම)</button>
       <button class="nav-tab" data-tab="orders" onclick="switchTab('orders')">🔔 Live Orders (<span id="adminOrdersBadge">0</span>)</button>
-      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">🧭 Path Teaching & WhatsApp</button>
       <button class="nav-tab" data-tab="menu" onclick="switchTab('menu')">🍽️ Food Menu (<span id="menuCountLabel">0</span>)</button>
     </nav>
 
@@ -241,14 +241,15 @@
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
         <div>
           <h2 style="font-size:1.1rem;font-weight:800;color:var(--cyan);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            🤖 ස්වයංක්‍රීය පාලන මොළය සහ 2D A* බාධක මඟහැරීමේ සිතියම (ROS-Compatible Autonomous Nav)
+            🤖 ස්වයංක්‍රීය පාලන මොළය, Teaching Mode සහ 2D A* බාධක මඟහැරීමේ සිතියම
             <span id="apPhaseBadge" class="status-pill" style="font-size:0.74rem;">AUTO: STANDBY</span>
           </h2>
           <p style="font-size:0.76rem;color:var(--text-muted);">
-            Kitchen එකේ <b>"✅ Ready"</b> එබූ විට හෝ Webhook හරහා ඇණවුමක් ආ විට රොබෝ ඉබේම A* කෙටිම පාරෙන් බාධක මඟහැර මේසයට ගොස්, කෑම ගත් පසු ආපසු කුස්සියට පැමිණේ. (සිතියම මත Click කර පරීක්ෂණ බාධකයක් දමන්න!)
+            <b>🎓 Teaching Mode</b> මඟින් උගන්වන ලද පාරවල් + <b>3-Zone බාධක ආරක්ෂාව</b> සහ <b>2D A* ස්වයංක්‍රීය ගමන් මාර්ගය</b> එකට ක්‍රියා කරයි.
           </p>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <button class="btn" style="border-color:#fcd34d;color:#fde68a;" onclick="switchTab('teach')">🎓 Teaching Mode →</button>
           <button id="btnToggleAutopilot" class="btn btn-cyan" onclick="toggleAutopilotFlag('enabled')">🤖 Full Autopilot: ON</button>
           <button id="btnTogglePatrol" class="btn" onclick="toggleAutopilotFlag('auto_patrol')">🔄 Auto-Patrol (1–8): OFF</button>
           <button class="btn" onclick="clearRadarObstacles()">🧹 Clear Obstacles</button>
@@ -257,11 +258,19 @@
 
       <div style="display:grid;grid-template-columns:minmax(280px, 1.55fr) minmax(250px, 1fr);gap:14px;align-items:stretch;">
         <div style="background:#040914;border:1px solid var(--border-cyan);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:6px;">
-          <canvas id="navRadarCanvas" width="624" height="336" style="width:100%;height:auto;border-radius:10px;cursor:crosshair;background:#050b17;"></canvas>
-          <div style="display:flex;justify-content:space-between;font-size:0.72rem;color:var(--text-muted);flex-wrap:wrap;gap:6px;">
-            <span>🟦 Cyan Line = A* Shortest Path • 🟥 Red = Dynamic Obstacle (Click Map to Add)</span>
-            <span id="navPoseLabel" style="color:var(--cyan-soft);font-weight:700;">Pose: (2, 8) • Dodges: 0</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+              <button id="mapModeObsBtn" class="btn btn-cyan" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('obstacle')">🟥 Click Map: Add Obstacle</button>
+              <button id="mapModePinBtn" class="btn" style="padding:3px 9px;font-size:0.71rem;" onclick="setRadarClickMode('pin')">📍 Click Map: Teach Table Pin</button>
+              <select id="pinStationSelect" class="input-field" style="display:none;width:auto;padding:3px 7px;font-size:0.72rem;">
+                <option>Table 1</option><option>Table 2</option><option>Table 3</option><option>Table 4</option>
+                <option>Table 5</option><option>Table 6</option><option>Table 7</option><option>Table 8</option>
+                <option>Kitchen</option><option>Bar</option>
+              </select>
+            </div>
+            <span id="navPoseLabel" style="color:var(--cyan-soft);font-weight:700;font-size:0.72rem;">Pose: (2, 8) • Dodges: 0</span>
           </div>
+          <canvas id="navRadarCanvas" width="624" height="336" style="width:100%;height:auto;border-radius:10px;cursor:crosshair;background:#050b17;"></canvas>
         </div>
 
         <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px;background:rgba(10,18,32,0.85);border:1px solid var(--border-subtle);border-radius:14px;padding:12px;">
@@ -447,10 +456,105 @@
   </section>
 
   <!-- ===================================================================== -->
-  <!-- TAB 3: PATH TEACHING, WHATSAPP 0768886814 API & SYSTEM SETTINGS       -->
+  <!-- TAB 3: FULL MULTI-MODAL TEACHING MODE (LIVE DRIVE, MAP & VOICE)       -->
   <!-- ===================================================================== -->
   <section id="tab-teach" class="tab-page">
     <div class="teach-grid">
+      <!-- Primary: Live Hold-to-Drive Teaching Mode -->
+      <div class="panel" style="display:flex;flex-direction:column;gap:13px;border-color:rgba(0,229,255,0.5);">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <h3 style="color:var(--cyan);font-size:1.08rem;">🎓 LIVE TEACHING MODE (පාර උගන්වන මාදිලිය — Tables 1–8)</h3>
+            <p style="font-size:0.75rem;color:var(--text-muted);">
+              රොබෝව කුස්සියේ තබා <b>⏺ Start Live Teaching</b> ඔබා, පහත බොත්තම් ඔබාගෙන (Hold-to-Drive) මේසය ලඟටම එළවන්න — ගතවූ තත්පර ගණන ඉබේම Record වේ!
+            </p>
+          </div>
+          <span id="recBadge" class="status-pill" style="display:none;background:rgba(239,68,68,0.22);color:#fecaca;border-color:#ef4444;font-weight:900;">
+            ● RECORDING <span id="liveStopwatchTxt" style="margin-left:5px;">0.00s</span>
+          </span>
+        </div>
+
+        <!-- Navigation Strategy Selector -->
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:rgba(0,229,255,0.08);border:1px solid var(--border-cyan);flex-wrap:wrap;">
+          <span style="font-size:0.78rem;font-weight:700;">🧭 Autonomous Route Engine:</span>
+          <button id="useTaughtToggleBtn" class="btn btn-cyan" style="padding:5px 11px;font-size:0.76rem;" onclick="toggleUseTaughtMode()">
+            🎓 Taught Path + 3-Zone Obstacle Guard: ON
+          </button>
+        </div>
+
+        <!-- Station Selector + Start Live Recording -->
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="stationNameInput" class="input-field" style="flex:1;min-width:170px;" value="Table 1" placeholder="Station Name (e.g. Table 1 .. Table 8, Kitchen)" />
+          <button id="liveTeachStartBtn" class="btn btn-cyan" onclick="toggleLiveTeachingSession()">⏺ Start Live Teaching</button>
+        </div>
+
+        <div>
+          <label class="field-label">ඉගෙනගත් ස්ථාන (Click to Load / Edit):</label>
+          <div id="teachStationPills" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        </div>
+
+        <!-- Live Hold-to-Drive Teaching Pad -->
+        <div style="padding:12px;border-radius:14px;background:rgba(6,12,24,0.88);border:1px solid var(--border-subtle);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span style="font-size:0.76rem;font-weight:800;color:#7ef4ff;">🕹️ Hold-to-Drive & Auto-Time Recorder</span>
+            <span id="activeDriveTimer" style="font-size:0.8rem;font-weight:900;color:#fcd34d;">⏱️ Ready</span>
+          </div>
+          <div class="rc-pad" style="margin:4px auto;">
+            <button type="button" class="rc-btn" onclick="addTeachStep('left', 0.85)">
+              <span style="font-size:1.1rem;color:var(--cyan);">↰</span>+90° වමට
+            </button>
+            <button type="button" class="rc-btn" data-teachhold="forward">
+              <span style="font-size:1.3rem;color:var(--cyan);">⬆️</span>ඉස්සරහට (Hold)
+            </button>
+            <button type="button" class="rc-btn" onclick="addTeachStep('right', 0.85)">
+              <span style="font-size:1.1rem;color:var(--cyan);">↱</span>+90° දකුණට
+            </button>
+
+            <button type="button" class="rc-btn" data-teachhold="left">
+              <span style="font-size:1.3rem;color:var(--cyan);">⬅️</span>වමට (Hold)
+            </button>
+            <button type="button" class="rc-btn rc-stop" onclick="sendMotor('stop')">
+              <span style="font-size:1.3rem;">🛑</span>STOP
+            </button>
+            <button type="button" class="rc-btn" data-teachhold="right">
+              <span style="font-size:1.3rem;color:var(--cyan);">➡️</span>දකුණට (Hold)
+            </button>
+
+            <button type="button" class="rc-btn" onclick="addTeachStep('left', 1.7)">
+              <span style="font-size:1.1rem;color:var(--cyan);">↺</span>+180° හැරීම
+            </button>
+            <button type="button" class="rc-btn" data-teachhold="backward">
+              <span style="font-size:1.3rem;color:var(--cyan);">⬇️</span>පස්සට (Hold)
+            </button>
+            <button type="button" class="rc-btn" onclick="addTeachStep('forward', 2.0)">
+              <span style="font-size:1.1rem;color:var(--cyan);">+2s</span>ඉස්සරහට
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="field-label">Recorded Path Steps (පියවර ඉවත් කිරීමට × ඔබන්න):</label>
+          <div id="visualPathSteps" style="display:flex;flex-wrap:wrap;gap:7px;min-height:44px;padding:10px;background:rgba(8,13,24,0.85);border-radius:12px;border:1px solid var(--border-subtle);"></div>
+        </div>
+
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#a7f3d0;cursor:pointer;">
+          <input id="autoReverseCheck" type="checkbox" checked style="accent-color:#10b981;" />
+          🔄 <b>Auto-Generate Return-to-Kitchen Path</b> (මේසයේ සිට ආපසු කුස්සියට එන පාරද ඉබේම සාදා Save කරන්න)
+        </label>
+
+        <div style="display:flex;gap:9px;flex-wrap:wrap;">
+          <button class="btn btn-cyan" style="flex:1;" onclick="saveTaughtPath()">💾 Save Taught Path</button>
+          <button class="btn" onclick="testTaughtPath()">▶ Test Replay</button>
+          <button class="btn btn-danger" onclick="clearTeachSteps()">🗑️ Clear</button>
+        </div>
+
+        <div style="font-size:0.74rem;color:var(--text-muted);background:rgba(0,229,255,0.06);padding:9px 11px;border-radius:10px;border:1px dashed rgba(0,229,255,0.3);">
+          🎙️ <b>කටහඬින් පාර ඉගැන්වීම (Voice Teaching):</b> Robot Siri ට කටහඬින් කියන්න:<br/>
+          1) <i>"Table 4 පාර ඉගෙන ගන්න"</i> → 2) <i>"තත්පර 4ක් ඉස්සරහට යන්න"</i>, <i>"දකුණට හැරෙන්න"</i> → 3) <i>"මේ පාර save කරන්න"</i>!
+        </div>
+      </div>
+
+      <!-- Right: System, Voice & WhatsApp 0768886814 Settings -->
       <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
         <h3 style="color:var(--cyan);">⚙️ SYSTEM & WHATSAPP (0768886814) SETTINGS</h3>
 
@@ -489,45 +593,12 @@
             <label class="field-label">CallMeBot Free Auto-WhatsApp API Key (Optional — 100% Background Auto-Send)</label>
             <input id="waApiKeyInput" class="input-field" placeholder="Enter CallMeBot apikey for silent background WhatsApp..." />
             <span style="font-size:0.71rem;color:var(--text-muted);display:block;margin-top:4px;">
-              💡 Background එකෙන් ඉබේම WhatsApp මැසේජ් එන්න නම්: <code>0768886814</code> ෆෝන් එකෙන් <b>+34 644 71 81 99</b> ට <i>"I allow callmebot to send me messages"</i> කියලා WhatsApp දාලා ලැබෙන API Key එක මෙතන දාන්න. (නැතත් Order එකේ WhatsApp බොත්තමෙන් එක ක්ලික් එකෙන් යවන්න පුළුවන්!)
+              💡 Background එකෙන් ඉබේම WhatsApp මැසේජ් එන්න නම්: <code>0768886814</code> ෆෝන් එකෙන් <b>+34 644 71 81 99</b> ට <i>"I allow callmebot to send me messages"</i> කියලා WhatsApp දාලා ලැබෙන API Key එක මෙතන දාන්න.
             </span>
           </div>
         </div>
 
         <button class="btn btn-cyan" onclick="saveSystemSettings()">💾 Save All Settings</button>
-      </div>
-
-      <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3 style="color:var(--cyan);">🧭 PATH TEACHING (TABLES 1–8 & KITCHEN)</h3>
-          <span id="recBadge" class="status-pill" style="display:none;background:rgba(239,68,68,0.2);color:#fca5a5;border-color:#ef4444;">● RECORDING</span>
-        </div>
-
-        <div style="display:flex;gap:8px;">
-          <input id="stationNameInput" class="input-field" placeholder="Station Name (e.g. Table 1 .. Table 8, Kitchen)" />
-          <button class="btn" onclick="startPathRecording()">⏺ Record New</button>
-        </div>
-
-        <div id="teachStationPills" style="display:flex;flex-wrap:wrap;gap:7px;"></div>
-
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button class="btn" onclick="addTeachStep('forward', 2.0)">↑ Forward (2s)</button>
-          <button class="btn" onclick="addTeachStep('backward', 2.0)">↓ Backward (2s)</button>
-          <button class="btn" onclick="addTeachStep('left', 0.8)">← Turn Left (0.8s)</button>
-          <button class="btn" onclick="addTeachStep('right', 0.8)">→ Turn Right (0.8s)</button>
-          <button class="btn" onclick="addTeachStep('stop', 0.3)">■ Stop</button>
-        </div>
-
-        <div>
-          <label class="field-label">Visual Path Sequence:</label>
-          <div id="visualPathSteps" style="display:flex;flex-wrap:wrap;gap:7px;min-height:42px;padding:10px;background:rgba(8,13,24,0.8);border-radius:12px;border:1px solid var(--border-subtle);"></div>
-        </div>
-
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="btn btn-cyan" onclick="saveTaughtPath()">💾 Save Path</button>
-          <button class="btn" onclick="testTaughtPath()">▶ Test Replay</button>
-          <button class="btn btn-danger" onclick="clearTeachSteps()">Clear Steps</button>
-        </div>
       </div>
     </div>
   </section>
@@ -871,6 +942,20 @@
       document.getElementById('sensCmTxt').textContent = s.center_cm ?? 200;
     }
 
+    let RADAR_CLICK_MODE = 'obstacle';
+    let USE_TAUGHT_PATHS = true;
+    let LIVE_TEACHING_ACTIVE = false;
+    let holdTeachCmd = null;
+    let holdTeachStartMs = 0;
+    let holdTeachTimer = null;
+
+    function setRadarClickMode(mode) {
+      RADAR_CLICK_MODE = mode;
+      document.getElementById('mapModeObsBtn').classList.toggle('btn-cyan', mode === 'obstacle');
+      document.getElementById('mapModePinBtn').classList.toggle('btn-cyan', mode === 'pin');
+      document.getElementById('pinStationSelect').style.display = mode === 'pin' ? 'inline-block' : 'none';
+    }
+
     document.getElementById('navRadarCanvas').addEventListener('click', async (ev) => {
       const canvas = ev.currentTarget;
       const rect = canvas.getBoundingClientRect();
@@ -878,13 +963,40 @@
       const gh = (LATEST_NAV && LATEST_NAV.grid_h) || 16;
       const gx = Math.floor(((ev.clientX - rect.left) / rect.width) * gw);
       const gy = Math.floor(((ev.clientY - rect.top) / rect.height) * gh);
-      await fetch('/api/nav/obstacle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ x: gx, y: gy, ttl: 35 })
-      });
+      if (RADAR_CLICK_MODE === 'pin') {
+        const station = document.getElementById('pinStationSelect').value;
+        await fetch('/api/teach/live', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'pin_map', station, x: gx, y: gy })
+        });
+      } else {
+        await fetch('/api/nav/obstacle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ x: gx, y: gy, ttl: 35 })
+        });
+      }
       pollAdminLive();
     });
+
+    function syncUseTaughtBtn() {
+      const btn = document.getElementById('useTaughtToggleBtn');
+      btn.textContent = USE_TAUGHT_PATHS
+        ? '🎓 Taught Path + 3-Zone Obstacle Guard: ON'
+        : '🗺️ Pure 2D Grid A* Mode (Taught Paths OFF)';
+      btn.classList.toggle('btn-cyan', USE_TAUGHT_PATHS);
+    }
+
+    async function toggleUseTaughtMode() {
+      USE_TAUGHT_PATHS = !USE_TAUGHT_PATHS;
+      syncUseTaughtBtn();
+      await fetch('/api/teach/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mode', use_taught_paths: USE_TAUGHT_PATHS })
+      });
+    }
 
     async function initAdmin() {
       const res = await fetch('/api/bootstrap');
@@ -902,6 +1014,8 @@
       document.getElementById('pwmValLabel').textContent = s.motor_speed || 180;
       document.getElementById('waPhoneInput').value = s.whatsapp_number || '0768886814';
       document.getElementById('waApiKeyInput').value = s.whatsapp_callmebot_apikey || '';
+      USE_TAUGHT_PATHS = s.use_taught_paths !== false;
+      syncUseTaughtBtn();
 
       if (data.state && data.state.autopilot) syncAutopilotButtons(data.state.autopilot);
       if (data.nav) drawNavRadarMap(data.nav);
@@ -913,13 +1027,14 @@
     }
 
     function renderStations() {
-      const names = Object.keys(STATIONS);
-      document.getElementById('dashStationsGrid').innerHTML = names.map(n =>
+      const allNames = Object.keys(STATIONS);
+      const mainNames = allNames.filter(n => !n.startsWith('Return:'));
+      document.getElementById('dashStationsGrid').innerHTML = mainNames.map(n =>
         `<button class="station-btn" onclick="dispatchStation('${n.replace(/'/g, "\\'")}')">${n.startsWith('Table') ? '🪑 ' : '📍 '}${n}</button>`
       ).join('');
 
-      document.getElementById('teachStationPills').innerHTML = names.map(n =>
-        `<button class="btn" style="padding:5px 11px;font-size:0.78rem;" onclick="loadStationForEdit('${n.replace(/'/g, "\\'")}')">${n}</button>`
+      document.getElementById('teachStationPills').innerHTML = allNames.map(n =>
+        `<button class="btn" style="padding:4px 10px;font-size:0.75rem;${n.startsWith('Return:') ? 'border-color:rgba(16,185,129,0.4);color:#6ee7b7;' : ''}" onclick="loadStationForEdit('${n.replace(/'/g, "\\'")}')">${n.startsWith('Return:') ? '↩️ ' : '📍 '}${n}</button>`
       ).join('');
     }
 
@@ -1011,6 +1126,16 @@
         if (st.autopilot) syncAutopilotButtons(st.autopilot);
         if (st.nav) drawNavRadarMap(st.nav);
 
+        // Sync Voice Path Teaching steps if initiated by voice!
+        if (st.teaching_station && !LIVE_TEACHING_ACTIVE) {
+          document.getElementById('stationNameInput').value = st.teaching_station;
+          document.getElementById('recBadge').style.display = 'inline-flex';
+          if (Array.isArray(st.teaching_steps) && st.teaching_steps.length) {
+            TEACH_STEPS = st.teaching_steps;
+            renderTeachSteps();
+          }
+        }
+
         // Detect brand-new customer orders in Admin!
         let newestOrder = null;
         orders.forEach(o => {
@@ -1081,10 +1206,69 @@
       alert('System, Voice & WhatsApp (0768886814) settings saved!');
     }
 
-    function startPathRecording() {
-      TEACH_STEPS = [];
-      document.getElementById('recBadge').style.display = 'inline-flex';
-      renderTeachSteps();
+    // Wire Live Hold-to-Drive Stopwatch Teaching Buttons ([data-teachhold])
+    document.querySelectorAll('[data-teachhold]').forEach(btn => {
+      const cmd = btn.dataset.teachhold;
+      const onStart = async (ev) => {
+        ev.preventDefault();
+        if (holdTeachCmd) return;
+        if (!LIVE_TEACHING_ACTIVE) {
+          await toggleLiveTeachingSession(true);
+        }
+        holdTeachCmd = cmd;
+        holdTeachStartMs = performance.now();
+        btn.classList.add('pressed');
+        sendMotor(cmd);
+        clearInterval(holdTeachTimer);
+        holdTeachTimer = setInterval(() => {
+          const sec = ((performance.now() - holdTeachStartMs) / 1000).toFixed(2);
+          document.getElementById('activeDriveTimer').textContent = `⏱️ ${cmd.toUpperCase()}: ${sec}s`;
+          document.getElementById('liveStopwatchTxt').textContent = `${sec}s`;
+        }, 50);
+      };
+
+      const onEnd = (ev) => {
+        if (holdTeachCmd !== cmd) return;
+        ev.preventDefault();
+        clearInterval(holdTeachTimer);
+        btn.classList.remove('pressed');
+        const dur = Number(((performance.now() - holdTeachStartMs) / 1000).toFixed(2));
+        holdTeachCmd = null;
+        sendMotor('stop');
+        document.getElementById('activeDriveTimer').textContent = `⏱️ Recorded ${cmd.toUpperCase()} (${dur}s)`;
+        if (dur >= 0.08) {
+          TEACH_STEPS.push({ cmd, duration: dur });
+          renderTeachSteps();
+        }
+      };
+
+      btn.addEventListener('pointerdown', onStart);
+      btn.addEventListener('pointerup', onEnd);
+      btn.addEventListener('pointerleave', onEnd);
+      btn.addEventListener('pointercancel', onEnd);
+    });
+
+    async function toggleLiveTeachingSession(forceStart = null) {
+      const name = document.getElementById('stationNameInput').value.trim();
+      if (!name) return alert('Enter a station name first (e.g. Table 1)!');
+      const next = forceStart !== null ? forceStart : !LIVE_TEACHING_ACTIVE;
+      LIVE_TEACHING_ACTIVE = next;
+      const btn = document.getElementById('liveTeachStartBtn');
+      if (LIVE_TEACHING_ACTIVE) {
+        TEACH_STEPS = [];
+        renderTeachSteps();
+        document.getElementById('recBadge').style.display = 'inline-flex';
+        btn.textContent = '⏹ Pause Recording';
+        await fetch('/api/teach/live', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'start', station: name })
+        });
+      } else {
+        document.getElementById('recBadge').style.display = 'none';
+        btn.textContent = '⏺ Start Live Teaching';
+        sendMotor('stop');
+      }
     }
 
     function loadStationForEdit(name) {
@@ -1094,40 +1278,60 @@
     }
 
     function addTeachStep(cmd, duration) {
-      TEACH_STEPS.push({ cmd, duration });
+      TEACH_STEPS.push({ cmd, duration: Number(duration) });
       sendMotor(cmd);
       setTimeout(() => sendMotor('stop'), duration * 1000);
       renderTeachSteps();
     }
 
-    function clearTeachSteps() {
-      TEACH_STEPS = [];
-      document.getElementById('recBadge').style.display = 'none';
+    function removeTeachStep(idx) {
+      TEACH_STEPS.splice(idx, 1);
       renderTeachSteps();
+    }
+
+    async function clearTeachSteps() {
+      TEACH_STEPS = [];
+      LIVE_TEACHING_ACTIVE = false;
+      document.getElementById('recBadge').style.display = 'none';
+      document.getElementById('liveTeachStartBtn').textContent = '⏺ Start Live Teaching';
+      document.getElementById('activeDriveTimer').textContent = '⏱️ Cleared';
+      renderTeachSteps();
+      await fetch('/api/teach/live', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel' })
+      });
     }
 
     function renderTeachSteps() {
       const box = document.getElementById('visualPathSteps');
       if (!TEACH_STEPS.length) {
-        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">No steps recorded yet.</span>`;
+        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">No steps recorded yet — Hold a direction button above to drive & record!</span>`;
         return;
       }
       box.innerHTML = TEACH_STEPS.map((s, idx) =>
-        `<span class="step-chip">${idx + 1}. ${s.cmd.toUpperCase()} (${s.duration}s)</span>`
+        `<span class="step-chip">${idx + 1}. ${s.cmd.toUpperCase()} (${s.duration}s) <button type="button" onclick="removeTeachStep(${idx})" style="background:none;border:none;color:#fca5a5;cursor:pointer;font-weight:900;margin-left:3px;">×</button></span>`
       ).join(' → ');
     }
 
     async function saveTaughtPath() {
       const name = document.getElementById('stationNameInput').value.trim();
       if (!name) return alert('Enter a station name (e.g. Table 8)!');
-      const res = await fetch('/api/stations', {
+      const autoReverse = document.getElementById('autoReverseCheck').checked;
+      const res = await fetch('/api/teach/live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, steps: TEACH_STEPS })
+        body: JSON.stringify({ action: 'save', station: name, steps: TEACH_STEPS, auto_reverse: autoReverse })
       });
       const data = await res.json();
+      if (!data.ok) return alert(data.error || 'Could not save taught path');
       STATIONS = data.stations || STATIONS;
+      LIVE_TEACHING_ACTIVE = false;
       document.getElementById('recBadge').style.display = 'none';
+      document.getElementById('liveTeachStartBtn').textContent = '⏺ Start Live Teaching';
+      document.getElementById('activeDriveTimer').textContent = data.auto_reverse_saved
+        ? `✅ Saved ${name} + Auto-Return (${data.reverse_station})!`
+        : `✅ Saved ${name}!`;
       renderStations();
     }
 
