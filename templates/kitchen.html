@@ -302,6 +302,11 @@
             ${(o.status === 'ready' || o.status === 'delivering') ? `
               <button class="btn" style="width:100%;" onclick="updateOrder('${o.id}', 'completed', false)">✔️ Mark Delivered</button>
             ` : ''}
+            ${o.whatsapp_url ? `
+              <a href="${o.whatsapp_url}" target="_blank" rel="noopener" class="btn" style="width:100%;text-decoration:none;border-color:rgba(16,185,129,0.5);color:#34d399;font-size:0.8rem;">
+                📲 WhatsApp (0768886814) ${o.whatsapp_sent ? '✓ Auto-Sent' : '→ Send Msg'}
+              </a>
+            ` : ''}
           </div>
         </article>
       `).join('');

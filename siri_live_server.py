@@ -108,6 +108,10 @@ DEFAULT_SETTINGS = {
     "voice_en": "en-US-GuyNeural",
     "hotel_name": "SIRIDEVI HOTEL",
     "robot_name": "Robot Siri",
+    "whatsapp_number": "94768886814",
+    "whatsapp_callmebot_apikey": "",
+    "whatsapp_webhook_url": "",
+    "whatsapp_auto_open_admin": True,
 }
 
 DEFAULT_STATIONS = {
@@ -115,6 +119,10 @@ DEFAULT_STATIONS = {
     "Table 2": [{"cmd": "forward", "duration": 3.5}, {"cmd": "left", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
     "Table 3": [{"cmd": "forward", "duration": 3.5}, {"cmd": "right", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
     "Table 4": [{"cmd": "forward", "duration": 5.0}, {"cmd": "stop", "duration": 0.2}],
+    "Table 5": [{"cmd": "forward", "duration": 5.5}, {"cmd": "left", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
+    "Table 6": [{"cmd": "forward", "duration": 5.5}, {"cmd": "right", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
+    "Table 7": [{"cmd": "forward", "duration": 7.0}, {"cmd": "left", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
+    "Table 8": [{"cmd": "forward", "duration": 7.0}, {"cmd": "right", "duration": 0.8}, {"cmd": "stop", "duration": 0.2}],
     "Kitchen": [{"cmd": "backward", "duration": 3.0}, {"cmd": "stop", "duration": 0.2}],
     "Bar": [{"cmd": "left", "duration": 1.0}, {"cmd": "forward", "duration": 2.0}, {"cmd": "stop", "duration": 0.2}],
 }
@@ -210,6 +218,76 @@ def save_menu(items: list) -> None:
         pass
 
 
+def normalize_sl_whatsapp_phone(phone: str) -> str:
+    digits = re.sub(r"\D+", "", (phone or "94768886814"))
+    if digits.startswith("0") and len(digits) == 10:
+        digits = "94" + digits[1:]
+    elif len(digits) == 9:
+        digits = "94" + digits
+    return digits or "94768886814"
+
+
+def format_whatsapp_order_text(order: dict) -> str:
+    lines = [
+        "🤖 *SIRIDEVI HOTEL — NEW ORDER*",
+        f"📋 Order: *{order.get('id', '')}*",
+        f"🪑 Table: *{order.get('table', 'Table 1')}*",
+        f"🕒 Time: {order.get('created_at', '')}",
+        "━━━━━━━━━━━━━━",
+    ]
+    for it in order.get("items") or []:
+        qty = int(it.get("qty", 1))
+        price = int(it.get("price", 0)) * qty
+        si_name = it.get("name_si") or it.get("name", "")
+        en_name = it.get("name", "")
+        label = f"{si_name} ({en_name})" if si_name != en_name else en_name
+        lines.append(f"• {qty} × {label} — Rs. {price}")
+    if order.get("notes"):
+        lines.append(f"📝 Note: {order['notes']}")
+    lines.append("━━━━━━━━━━━━━━")
+    lines.append(f"💰 *Total: LKR {order.get('total', 0)}*")
+    return "\n".join(lines)
+
+
+def build_whatsapp_url(order: dict) -> str:
+    from urllib.parse import quote
+    settings = load_settings()
+    phone = normalize_sl_whatsapp_phone(settings.get("whatsapp_number", "94768886814"))
+    msg = format_whatsapp_order_text(order)
+    return f"https://wa.me/{phone}?text={quote(msg)}"
+
+
+def send_whatsapp_background(order: dict) -> bool:
+    """Send automatic background WhatsApp message to 0768886814 if CallMeBot API key or Webhook is configured."""
+    from urllib.parse import quote
+    settings = load_settings()
+    phone = normalize_sl_whatsapp_phone(settings.get("whatsapp_number", "94768886814"))
+    msg = format_whatsapp_order_text(order)
+    apikey = (settings.get("whatsapp_callmebot_apikey") or os.environ.get("WHATSAPP_CALLMEBOT_KEY") or "").strip()
+    webhook = (settings.get("whatsapp_webhook_url") or os.environ.get("WHATSAPP_WEBHOOK_URL") or "").strip()
+
+    sent = False
+    if apikey:
+        try:
+            url = f"https://api.callmebot.com/whatsapp.php?phone={phone}&text={quote(msg)}&apikey={quote(apikey)}"
+            req = urllib.request.Request(url, headers={"User-Agent": "RobotSiri/2.0"})
+            with urllib.request.urlopen(req, timeout=6.0) as resp:
+                if resp.status < 400:
+                    sent = True
+        except Exception:
+            pass
+    if webhook and not sent:
+        try:
+            payload = json.dumps({"phone": phone, "text": msg, "order": order}).encode("utf-8")
+            req = urllib.request.Request(webhook, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=6.0) as resp:
+                if resp.status < 400:
+                    sent = True
+        except Exception:
+            pass
+    return sent
+
+
 def load_orders() -> list:
     if ORDERS_FILE.is_file():
         try:
@@ -219,7 +297,7 @@ def load_orders() -> list:
                 for idx, o in enumerate(raw):
                     if not isinstance(o, dict):
                         continue
-                    normalized.append({
+                    entry = {
                         "id": o.get("id", f"ORD-{1000 + idx}"),
                         "table": o.get("table", "Table 1"),
                         "items": o.get("items", []),
@@ -227,8 +305,11 @@ def load_orders() -> list:
                         "status": o.get("status", "pending"),
                         "notes": o.get("notes", ""),
                         "lang": o.get("lang", "si"),
+                        "whatsapp_sent": bool(o.get("whatsapp_sent", False)),
                         "created_at": o.get("created_at") or o.get("timestamp") or o.get("time") or datetime.now().strftime("%I:%M:%S %p"),
-                    })
+                    }
+                    entry["whatsapp_url"] = o.get("whatsapp_url") or build_whatsapp_url(entry)
+                    normalized.append(entry)
                 return normalized
         except Exception:
             pass
@@ -463,10 +544,23 @@ def create_order_record(table: str, items: list, lang: str, notes: str = "") -> 
         "status": "pending",
         "notes": notes.strip(),
         "lang": lang,
+        "whatsapp_sent": False,
         "created_at": datetime.now().strftime("%I:%M:%S %p"),
     }
+    new_order["whatsapp_url"] = build_whatsapp_url(new_order)
     orders.insert(0, new_order)
     save_orders(orders)
+
+    def _wa_worker(oid: str, order_copy: dict):
+        if send_whatsapp_background(order_copy):
+            curr = load_orders()
+            for o in curr:
+                if o.get("id") == oid:
+                    o["whatsapp_sent"] = True
+                    break
+            save_orders(curr)
+
+    threading.Thread(target=_wa_worker, args=(order_id, dict(new_order)), daemon=True).start()
     return new_order
 
 
@@ -887,7 +981,19 @@ def api_live_interact():
         if "audio" in request.files:
             af = request.files["audio"]
             audio_bytes = af.read()
-            audio_mime = (af.mimetype or "audio/webm").split(";")[0].strip()
+            raw_mime = (af.mimetype or "").split(";")[0].strip().lower()
+            if audio_bytes[:4] == b"\x1a\x45\xdf\xa3":
+                audio_mime = "audio/webm"
+            elif b"ftyp" in audio_bytes[:16]:
+                audio_mime = "audio/mp4"
+            elif audio_bytes[:4] == b"OggS":
+                audio_mime = "audio/ogg"
+            elif audio_bytes[:4] == b"RIFF":
+                audio_mime = "audio/wav"
+            elif raw_mime.startswith("audio/"):
+                audio_mime = raw_mime
+            else:
+                audio_mime = "audio/webm"
         if "frame" in request.files:
             image_bytes = request.files["frame"].read()
             if image_bytes:
@@ -1157,6 +1263,51 @@ def api_motor(cmd_name: str):
         return jsonify({"ok": False, "error": "Invalid motor command"}), 400
     body = request.get_json(silent=True) or {}
     return jsonify(execute_motor_command(cmd_name, speed=body.get("speed")))
+
+
+@app.route("/api/motor/maneuver", methods=["POST"])
+def api_motor_maneuver():
+    body = request.get_json(silent=True) or {}
+    kind = (body.get("kind") or "").strip().lower()
+    spd = body.get("speed")
+    sequences = {
+        "step_forward": [{"cmd": "forward", "duration": 1.2, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "step_backward": [{"cmd": "backward", "duration": 1.2, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "turn_left_90": [{"cmd": "left", "duration": 0.85, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "turn_right_90": [{"cmd": "right", "duration": 0.85, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "turn_180": [{"cmd": "left", "duration": 1.7, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "spin_360": [{"cmd": "left", "duration": 3.3, "speed": spd}, {"cmd": "stop", "duration": 0.1}],
+        "dance": [
+            {"cmd": "left", "duration": 0.45, "speed": spd},
+            {"cmd": "right", "duration": 0.9, "speed": spd},
+            {"cmd": "left", "duration": 0.45, "speed": spd},
+            {"cmd": "stop", "duration": 0.1},
+        ],
+    }
+    if kind == "stop":
+        return jsonify(execute_motor_command("stop"))
+    seq = sequences.get(kind)
+    if not seq:
+        return jsonify({"ok": False, "error": "Unknown maneuver"}), 400
+    run_motor_sequence(seq, target_label=kind)
+    return jsonify({"ok": True, "maneuver": kind})
+
+
+@app.route("/api/admin/remote_ui", methods=["POST"])
+def api_admin_remote_ui():
+    """Push remote UI action from Admin directly to the Robot Phone Head (e.g., open_menu, close_menu, set_table)."""
+    body = request.get_json(silent=True) or {}
+    action = (body.get("action") or "").strip()
+    value = (body.get("value") or "").strip()
+    with STATE_LOCK:
+        if action == "set_table" and value:
+            ROBOT_STATE["active_table"] = value
+        ROBOT_STATE["outbound_queue"].append({
+            "type": "ui",
+            "action": action,
+            "value": value,
+        })
+    return jsonify({"ok": True, "action": action, "value": value})
 
 
 @app.route("/api/stations", methods=["GET", "POST"])

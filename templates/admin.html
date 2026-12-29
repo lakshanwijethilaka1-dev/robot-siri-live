@@ -1,44 +1,39 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="si">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Robot Siri — Admin Command & Menu Suite</title>
-  <meta name="description" content="Admin Motor Control, Live Camera, Path Teaching & Food Menu Manager for Robot Siri" />
+  <title>Robot Siri — Admin Emergency Control, Live Orders & Menu Suite</title>
+  <meta name="description" content="Admin Emergency Robot Drive, 8-Table Dispatch, Live Orders + WhatsApp 0768886814, Path Teaching & Food Menu Manager" />
   <link rel="stylesheet" href="/static/siri_theme.css" />
   <style>
-    .nav-tabs {
-      display: flex;
-      gap: 6px;
-      overflow-x: auto;
-    }
+    .nav-tabs { display: flex; gap: 6px; overflow-x: auto; }
     .nav-tab {
-      padding: 8px 15px;
+      padding: 8px 14px;
       border-radius: 10px;
       border: 1px solid transparent;
       background: transparent;
       color: var(--text-muted);
       font-weight: 700;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       cursor: pointer;
       white-space: nowrap;
     }
     .nav-tab.active {
       color: var(--cyan);
-      background: rgba(0, 229, 255, 0.11);
+      background: rgba(0, 229, 255, 0.12);
       border-color: var(--border-cyan);
     }
-    .tab-page { display: none; padding: 16px; max-width: 1420px; margin: 0 auto; }
+    .tab-page { display: none; padding: 15px; max-width: 1460px; margin: 0 auto; }
     .tab-page.active { display: block; }
 
-    /* Dashboard 3-Column Grid (Matches jq7oea.png mockup) */
     .dash-grid {
       display: grid;
-      grid-template-columns: 330px 1fr 350px;
-      gap: 16px;
+      grid-template-columns: 330px 1fr 360px;
+      gap: 15px;
       align-items: start;
     }
-    @media (max-width: 1120px) {
+    @media (max-width: 1160px) {
       .dash-grid { grid-template-columns: 1fr; }
     }
 
@@ -53,101 +48,114 @@
       display: grid;
       place-items: center;
     }
-    .cam-box img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+    .cam-box img { width: 100%; height: 100%; object-fit: cover; }
+
     .station-grid {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 9px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
       margin-top: 10px;
     }
     .station-btn {
-      padding: 11px 10px;
-      border-radius: 999px;
-      background: rgba(15, 25, 44, 0.9);
-      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 10px 8px;
+      border-radius: 12px;
+      background: rgba(15, 25, 44, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.28);
       font-weight: 700;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       cursor: pointer;
-      transition: all 0.16s ease;
+      transition: all 0.15s ease;
     }
-    .station-btn:hover, .station-btn.active {
+    .station-btn:hover {
       border-color: var(--cyan);
-      box-shadow: 0 0 16px rgba(0, 229, 255, 0.3);
+      box-shadow: 0 0 15px rgba(0, 229, 255, 0.3);
       color: #7ef4ff;
     }
 
-    /* Motor Control Bar (Matches bottom center of jq7oea.png) */
-    .dpad-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: center;
+    /* Emergency RC Joypad Grid (Hold-to-Drive + Instant Stop) */
+    .rc-pad {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(84px, 108px));
       gap: 10px;
-      padding: 14px;
-      background: rgba(11, 18, 32, 0.92);
-      border: 1px solid var(--border-subtle);
-      border-radius: 16px;
-      margin-top: 14px;
+      justify-content: center;
+      margin: 8px auto;
     }
-    .motor-key {
-      min-width: 72px;
-      height: 62px;
-      border-radius: 14px;
-      border: 1px solid rgba(56, 189, 248, 0.34);
-      background: rgba(17, 29, 50, 0.95);
+    .rc-btn {
+      height: 68px;
+      border-radius: 15px;
+      border: 1.5px solid rgba(56, 189, 248, 0.4);
+      background: rgba(16, 28, 49, 0.96);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 3px;
-      font-size: 0.72rem;
-      font-weight: 700;
+      gap: 2px;
+      font-size: 0.76rem;
+      font-weight: 800;
       cursor: pointer;
+      user-select: none;
+      touch-action: none;
     }
-    .motor-key:active {
-      background: rgba(0, 229, 255, 0.24);
+    .rc-btn:active, .rc-btn.pressed {
+      background: rgba(0, 229, 255, 0.28);
       border-color: var(--cyan);
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.45);
+      transform: scale(0.96);
+    }
+    .rc-stop {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: #ef4444;
+      color: #fecaca;
+      box-shadow: 0 0 20px rgba(239, 68, 68, 0.28);
+    }
+    .rc-stop:active {
+      background: rgba(239, 68, 68, 0.5);
+    }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+      gap: 8px;
+      width: 100%;
     }
 
     .chat-feed {
-      height: 360px;
+      height: 210px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
       padding-right: 4px;
     }
     .chat-bubble {
-      padding: 10px 13px;
-      border-radius: 13px;
-      font-size: 0.85rem;
-      line-height: 1.42;
-      max-width: 88%;
+      padding: 8px 11px;
+      border-radius: 11px;
+      font-size: 0.82rem;
+      line-height: 1.38;
+      max-width: 90%;
     }
-    .bubble-user {
-      align-self: flex-end;
-      background: rgba(30, 41, 59, 0.95);
-      border: 1px solid rgba(148, 163, 184, 0.24);
+    .bubble-user { align-self: flex-end; background: rgba(30, 41, 59, 0.95); border: 1px solid rgba(148, 163, 184, 0.24); }
+    .bubble-bot { align-self: flex-start; background: rgba(0, 229, 255, 0.11); border: 1px solid rgba(0, 229, 255, 0.32); }
+
+    /* Live Orders Grid inside Admin */
+    .admin-orders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
     }
-    .bubble-bot {
-      align-self: flex-start;
-      background: rgba(0, 229, 255, 0.11);
-      border: 1px solid rgba(0, 229, 255, 0.32);
+    .admin-order-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-cyan);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
 
-    /* Teaching & Settings Grid (Matches quf790.jpg) */
-    .teach-grid {
-      display: grid;
-      grid-template-columns: 1fr 1.15fr;
-      gap: 16px;
-    }
-    @media (max-width: 920px) {
-      .teach-grid { grid-template-columns: 1fr; }
-    }
+    .teach-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; }
+    @media (max-width: 920px) { .teach-grid { grid-template-columns: 1fr; } }
     .step-chip {
       display: inline-flex;
       align-items: center;
@@ -160,7 +168,6 @@
       font-weight: 700;
     }
 
-    /* Admin Menu Grid & Modal (Matches aikagy.png) */
     .admin-menu-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
@@ -175,17 +182,13 @@
       display: flex;
       flex-direction: column;
     }
-    .admin-food-card img {
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      object-fit: cover;
-      background: #080f1c;
-    }
+    .admin-food-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #080f1c; }
+
     .modal-backdrop {
       position: fixed;
       inset: 0;
       z-index: 120;
-      background: rgba(3, 7, 15, 0.82);
+      background: rgba(3, 7, 15, 0.84);
       backdrop-filter: blur(8px);
       display: none;
       place-items: center;
@@ -204,140 +207,189 @@
       flex-direction: column;
       gap: 12px;
     }
-    .field-label {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      font-weight: 600;
-      margin-bottom: 4px;
-      display: block;
-    }
+    .field-label { font-size: 0.76rem; color: var(--text-muted); font-weight: 600; margin-bottom: 4px; display: block; }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <div class="brand-icon">🤖</div>
-      <span>Robot Siri</span>
+      <span>Robot Siri Admin</span>
       <span id="onlinePill" class="status-pill"><span class="status-dot"></span>Online</span>
     </div>
 
     <nav class="nav-tabs">
-      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">Dashboard & Control</button>
-      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">Path Teaching & Settings</button>
-      <button class="nav-tab" data-tab="menu" onclick="switchTab('menu')">Food Menu (<span id="menuCountLabel">0</span>)</button>
+      <button class="nav-tab active" data-tab="dash" onclick="switchTab('dash')">🕹️ Emergency Control & Cam</button>
+      <button class="nav-tab" data-tab="orders" onclick="switchTab('orders')">🔔 Live Orders (<span id="adminOrdersBadge">0</span>)</button>
+      <button class="nav-tab" data-tab="teach" onclick="switchTab('teach')">🧭 Path Teaching & WhatsApp</button>
+      <button class="nav-tab" data-tab="menu" onclick="switchTab('menu')">🍽️ Food Menu (<span id="menuCountLabel">0</span>)</button>
     </nav>
 
-    <div style="display:flex;align-items:center;gap:8px;">
+    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
       <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 Voice Command</button>
-      <span id="bridgeInfo" style="font-size:0.75rem;color:var(--text-muted);">Raspberry Pi & ESP32</span>
       <a href="/kitchen" class="btn" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">🍳 Kitchen</a>
       <a href="/" class="btn btn-cyan" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">📱 Live Head</a>
     </div>
   </header>
 
-  <!-- TAB 1: LIVE DASHBOARD & MOTOR CONTROL (Matches jq7oea.png) -->
+  <!-- ===================================================================== -->
+  <!-- TAB 1: EMERGENCY MANUAL CONTROL, 8 TABLES, LIVE CAM & MINI ORDER FEED -->
+  <!-- ===================================================================== -->
   <section id="tab-dash" class="tab-page active">
     <div class="dash-grid">
-      <!-- Left Column: Live Camera Feed + Delivery Stations -->
-      <div style="display:flex;flex-direction:column;gap:16px;">
+      <!-- Left: Live Camera + 8 Tables + Kitchen + Bar -->
+      <div style="display:flex;flex-direction:column;gap:14px;">
         <div class="panel">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <strong>Live Camera Feed</strong>
-            <span style="font-size:0.72rem;color:#fca5a5;font-weight:700;">● PHONE CAM</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>📷 Live Phone Camera</strong>
+            <span id="bridgeInfo" style="font-size:0.7rem;color:var(--cyan-soft);">Pi & ESP32 Ready</span>
           </div>
           <div class="cam-box">
-            <img id="adminCamImg" alt="Waiting for Phone Camera..." style="display:none;" />
-            <div id="camPlaceholder" style="color:var(--text-muted);font-size:0.82rem;text-align:center;padding:16px;">
-              Open <b>Live Head (/)</b> on the Robot's Phone to stream front camera here
+            <img id="adminCamImg" alt="Live Camera" style="display:none;" />
+            <div id="camPlaceholder" style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:16px;">
+              Open <b>Live Head (/)</b> on Robot's Phone to stream front camera here
             </div>
           </div>
         </div>
 
         <div class="panel">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>Delivery Stations</strong>
-            <button class="btn" style="padding:4px 9px;font-size:0.72rem;" onclick="switchTab('teach')">+ Teach</button>
+            <strong>🪑 මේස 8 සහ ස්ථාන (Tables 1–8)</strong>
+            <button class="btn" style="padding:3px 8px;font-size:0.72rem;" onclick="switchTab('teach')">+ Teach</button>
           </div>
           <div id="dashStationsGrid" class="station-grid"></div>
         </div>
       </div>
 
-      <!-- Center Column: Animated Robot Siri Head + Status + Motor Controls -->
-      <div class="panel" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;">
-        <div class="robot-head-wrap" style="width:240px;">
-          <svg viewBox="0 0 360 320" width="100%" height="100%">
-            <circle cx="180" cy="155" r="145" fill="rgba(0,229,255,0.12)"/>
-            <rect x="30" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
-            <rect x="306" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
-            <rect x="48" y="34" width="264" height="236" rx="84" fill="#e2e8f0" stroke="#7ef4ff" stroke-width="2.5"/>
-            <rect x="68" y="66" width="224" height="176" rx="58" fill="#08101d" stroke="#1e3a5f" stroke-width="3"/>
-            <ellipse cx="134" cy="142" rx="21" ry="26" fill="#00f0ff"/>
-            <ellipse cx="226" cy="142" rx="21" ry="26" fill="#00f0ff"/>
-            <path d="M 154 196 Q 180 214 206 196" fill="none" stroke="#00f0ff" stroke-width="7" stroke-linecap="round"/>
-          </svg>
+      <!-- Center: Emergency Manual Robot Drive Pad + Essential Quick Actions -->
+      <div class="panel" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+        <div style="width:100%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <h2 style="font-size:1.15rem;font-weight:800;color:var(--cyan);">🚨 හදිසි රොබෝ පාලකය (Emergency Manual Drive)</h2>
+            <p style="font-size:0.76rem;color:var(--text-muted);">බොත්තම ඔබාගෙන සිටින තුරු රොබෝ ගමන් කරයි — අතහැරිය විට ඉබේම නවතී (Hold-to-Move)</p>
+          </div>
+          <div class="mode-strip" id="adminModeStrip">
+            <span class="mode-chip active" data-amode="IDLE">IDLE</span>
+            <span class="mode-chip" data-amode="LISTENING">LISTENING</span>
+            <span class="mode-chip" data-amode="SPEAKING">SPEAKING</span>
+            <span class="mode-chip" data-amode="MOVING">MOVING</span>
+          </div>
         </div>
 
-        <div class="mode-strip" id="adminModeStrip">
-          <span class="mode-chip active" data-amode="IDLE">IDLE</span>
-          <span class="mode-chip" data-amode="LISTENING">LISTENING</span>
-          <span class="mode-chip" data-amode="THINKING">THINKING</span>
-          <span class="mode-chip" data-amode="SPEAKING">SPEAKING</span>
-          <span class="mode-chip" data-amode="MOVING">MOVING</span>
+        <!-- Speed Preset Buttons -->
+        <div style="display:flex;gap:8px;width:100%;justify-content:center;flex-wrap:wrap;">
+          <button class="btn" onclick="setQuickSpeed(125)">🐢 හෙමින් (Slow)</button>
+          <button class="btn btn-cyan" id="spdNormBtn" onclick="setQuickSpeed(180)">🚶 සාමාන්‍ය (Normal)</button>
+          <button class="btn" onclick="setQuickSpeed(240)">⚡ වේගයෙන් (Fast)</button>
         </div>
 
-        <div>
-          <h2 style="font-size:1.45rem;font-weight:800;">Hello, I'm Robot Siri</h2>
-          <p id="adminLastSpeech" style="color:var(--text-muted);font-size:0.88rem;margin-top:4px;">
-            Listening for Sinhala, Tamil & English voice commands...
-          </p>
+        <!-- 3x3 Emergency RC D-Pad -->
+        <div class="rc-pad">
+          <button class="rc-btn" onclick="sendManeuver('turn_left_90')">
+            <span style="font-size:1.15rem;color:var(--cyan);">↰</span>90° වමට
+          </button>
+          <button class="rc-btn" data-holdcmd="forward">
+            <span style="font-size:1.35rem;color:var(--cyan);">⬆️</span>ඉස්සරහට
+          </button>
+          <button class="rc-btn" onclick="sendManeuver('turn_right_90')">
+            <span style="font-size:1.15rem;color:var(--cyan);">↱</span>90° දකුණට
+          </button>
+
+          <button class="rc-btn" data-holdcmd="left">
+            <span style="font-size:1.35rem;color:var(--cyan);">⬅️</span>වමට
+          </button>
+          <button class="rc-btn rc-stop" onclick="sendMotor('stop')">
+            <span style="font-size:1.35rem;">🛑</span>STOP
+          </button>
+          <button class="rc-btn" data-holdcmd="right">
+            <span style="font-size:1.35rem;color:var(--cyan);">➡️</span>දකුණට
+          </button>
+
+          <button class="rc-btn" onclick="sendManeuver('turn_180')">
+            <span style="font-size:1.15rem;color:var(--cyan);">↺</span>180° හැරෙන්න
+          </button>
+          <button class="rc-btn" data-holdcmd="backward">
+            <span style="font-size:1.35rem;color:var(--cyan);">⬇️</span>පස්සට
+          </button>
+          <button class="rc-btn" onclick="sendManeuver('spin_360')">
+            <span style="font-size:1.15rem;color:var(--cyan);">🔄</span>360° වටයක්
+          </button>
         </div>
 
-        <div class="dpad-bar">
-          <button class="motor-key" onclick="sendMotor('forward')">
-            <span style="font-size:1.1rem;color:var(--cyan);">↑</span>Forward
-          </button>
-          <button class="motor-key" onclick="sendMotor('left')">
-            <span style="font-size:1.1rem;color:var(--cyan);">←</span>Turn Left
-          </button>
-          <button class="motor-key" style="border-color:var(--cyan);" onclick="sendMotor('stop')">
-            <span style="font-size:0.95rem;color:#fff;">■</span>Stop
-          </button>
-          <button class="motor-key" onclick="sendMotor('backward')">
-            <span style="font-size:1.1rem;color:var(--cyan);">↓</span>Reverse
-          </button>
-          <button class="motor-key" onclick="sendMotor('right')">
-            <span style="font-size:1.1rem;color:var(--cyan);">→</span>Turn Right
-          </button>
-          <button class="motor-key btn-danger" style="min-width:98px;" onclick="sendMotor('stop')">
-            EMERGENCY<br/>STOP
-          </button>
+        <button class="btn btn-danger" style="width:100%;padding:13px;font-size:1rem;font-weight:900;letter-spacing:0.04em;" onclick="sendMotor('stop')">
+          🛑 EMERGENCY FULL STOP (හදිසි නැවතීම — SPACEBAR)
+        </button>
+
+        <!-- Essential Emergency Actions & Remote Customer Screen Buttons -->
+        <div style="width:100%;border-top:1px solid var(--border-subtle);padding-top:10px;">
+          <div style="font-size:0.76rem;color:var(--text-muted);margin-bottom:7px;font-weight:700;">⚡ අත්‍යවශ්‍ය ක්ෂණික විධාන (Essential Quick Actions):</div>
+          <div class="quick-grid">
+            <button class="btn" onclick="dispatchStation('Kitchen')">🏠 කුස්සියට ගෙන්වන්න</button>
+            <button class="btn" onclick="remoteCustomerUi('open_menu', '')">🍽️ Fullscreen Menu දාන්න</button>
+            <button class="btn" onclick="remoteCustomerUi('close_menu', '')">🤖 Robot මූණ පෙන්නන්න</button>
+            <button class="btn" onclick="quickSpeak('සමාවෙන්න, කරුණාකර රොබෝට යන්න පාර ඉඩ දෙන්න.')">📢 "පාර ඉඩ දෙන්න"</button>
+            <button class="btn" onclick="quickSpeak('ආයුබෝවන්! සිරිදේවි හෝටලයට සාදරයෙන් පිළිගන්නවා.')">📢 "ආයුබෝවන්!"</button>
+            <button class="btn" onclick="quickSpeak('ඔබේ කෑම ඇණවුම රැගෙන ආවා. කරුණාකර ලබාගන්න.')">📢 "කෑම ගෙනාවා"</button>
+          </div>
         </div>
       </div>
 
-      <!-- Right Column: Live Chat History & Remote Male Voice Announcer -->
-      <div class="panel" style="display:flex;flex-direction:column;gap:12px;">
-        <strong>Live Conversation & Voice Announcer</strong>
-        <div id="adminChatFeed" class="chat-feed"></div>
-        <form id="announceForm" style="display:flex;gap:7px;">
-          <input id="announceInput" class="input-field" placeholder="Speak via Robot (සිංහල / தமிழ் / EN)..." />
-          <button type="submit" class="btn btn-cyan">🔊 Speak</button>
-        </form>
+      <!-- Right: Live Incoming Orders Mini-Feed (Admin + Kitchen Sync) & Announcer -->
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <div class="panel" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>🔔 නව ඇණවුම් (Admin + Kitchen Live)</strong>
+            <button class="btn" style="padding:3px 9px;font-size:0.72rem;" onclick="switchTab('orders')">View All →</button>
+          </div>
+          <div id="dashMiniOrders" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="panel" style="display:flex;flex-direction:column;gap:10px;">
+          <strong>🗣️ Live Chat & Custom Voice Announcer</strong>
+          <div id="adminChatFeed" class="chat-feed"></div>
+          <form id="announceForm" style="display:flex;gap:6px;">
+            <input id="announceInput" class="input-field" placeholder="රොබෝ ලවා කියවන්න (සිංහල/தமிழ்/EN)..." />
+            <button type="submit" class="btn btn-cyan">🔊 Speak</button>
+          </form>
+        </div>
       </div>
     </div>
   </section>
 
-  <!-- TAB 2: PATH TEACHING & INDEPENDENT SYSTEM SETTINGS (Matches quf790.jpg) -->
+  <!-- ===================================================================== -->
+  <!-- TAB 2: LIVE ORDERS IN ADMIN + WHATSAPP 0768886814 DISPATCH            -->
+  <!-- ===================================================================== -->
+  <section id="tab-orders" class="tab-page">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <h2 style="font-size:1.25rem;font-weight:800;">🔔 Live Customer Orders (Admin & Kitchen Synced)</h2>
+        <p style="font-size:0.8rem;color:var(--text-muted);">
+          සියලුම ඇණවුම් <b>Admin</b> සහ <b>Kitchen</b> දෙකටම එකවර ලැබෙන අතර <b>WhatsApp (<span id="waNumLabel">0768886814</span>)</b> වෙත යැවිය හැක.
+        </p>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;background:var(--bg-panel);padding:8px 13px;border-radius:12px;border:1px solid var(--border-cyan);cursor:pointer;">
+        <input id="autoPopWaCheck" type="checkbox" style="accent-color:#10b981;" />
+        📲 Auto-Open WhatsApp (`0768886814`) on New Order
+      </label>
+    </div>
+
+    <div id="adminOrdersGrid" class="admin-orders-grid"></div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- TAB 3: PATH TEACHING, WHATSAPP 0768886814 API & SYSTEM SETTINGS       -->
+  <!-- ===================================================================== -->
   <section id="tab-teach" class="tab-page">
     <div class="teach-grid">
-      <div class="panel" style="display:flex;flex-direction:column;gap:16px;">
-        <h3 style="color:var(--cyan);">INDEPENDENT SYSTEM SETTINGS</h3>
+      <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
+        <h3 style="color:var(--cyan);">⚙️ SYSTEM & WHATSAPP (0768886814) SETTINGS</h3>
 
         <div>
           <label class="field-label">Motor Speed PWM: <strong id="pwmValLabel" style="color:var(--cyan);">180</strong></label>
           <input id="pwmSlider" type="range" min="80" max="255" value="180" style="width:100%;accent-color:#00e5ff;" />
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
             <label class="field-label">Male Voice Rate</label>
             <select id="rateSelect" class="input-field">
@@ -357,24 +409,32 @@
           </div>
         </div>
 
-        <div style="font-size:0.82rem;color:var(--text-muted);background:rgba(0,229,255,0.06);padding:12px;border-radius:12px;border:1px solid var(--border-subtle);">
-          <strong style="color:#f8fafc;display:block;margin-bottom:4px;">Active Trilingual Male Voices:</strong>
-          • සිංහල: <code>si-LK-SameeraNeural</code><br/>
-          • தமிழ்: <code>ta-LK-KumarNeural</code><br/>
-          • English: <code>en-US-GuyNeural</code>
+        <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:10px;">
+          <strong style="color:#34d399;font-size:0.9rem;">📲 WhatsApp Order Alert Configuration (0768886814)</strong>
+          <div>
+            <label class="field-label">Owner WhatsApp Number (Sri Lanka)</label>
+            <input id="waPhoneInput" class="input-field" value="0768886814" placeholder="0768886814" />
+          </div>
+          <div>
+            <label class="field-label">CallMeBot Free Auto-WhatsApp API Key (Optional — 100% Background Auto-Send)</label>
+            <input id="waApiKeyInput" class="input-field" placeholder="Enter CallMeBot apikey for silent background WhatsApp..." />
+            <span style="font-size:0.71rem;color:var(--text-muted);display:block;margin-top:4px;">
+              💡 Background එකෙන් ඉබේම WhatsApp මැසේජ් එන්න නම්: <code>0768886814</code> ෆෝන් එකෙන් <b>+34 644 71 81 99</b> ට <i>"I allow callmebot to send me messages"</i> කියලා WhatsApp දාලා ලැබෙන API Key එක මෙතන දාන්න. (නැතත් Order එකේ WhatsApp බොත්තමෙන් එක ක්ලික් එකෙන් යවන්න පුළුවන්!)
+            </span>
+          </div>
         </div>
 
-        <button class="btn btn-cyan" onclick="saveSystemSettings()">💾 Save System Settings</button>
+        <button class="btn btn-cyan" onclick="saveSystemSettings()">💾 Save All Settings</button>
       </div>
 
       <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3 style="color:var(--cyan);">TEACHING MODE & PATH RECORDER</h3>
+          <h3 style="color:var(--cyan);">🧭 PATH TEACHING (TABLES 1–8 & KITCHEN)</h3>
           <span id="recBadge" class="status-pill" style="display:none;background:rgba(239,68,68,0.2);color:#fca5a5;border-color:#ef4444;">● RECORDING</span>
         </div>
 
         <div style="display:flex;gap:8px;">
-          <input id="stationNameInput" class="input-field" placeholder="Station Name (e.g. Table 5, Kitchen)" />
+          <input id="stationNameInput" class="input-field" placeholder="Station Name (e.g. Table 1 .. Table 8, Kitchen)" />
           <button class="btn" onclick="startPathRecording()">⏺ Record New</button>
         </div>
 
@@ -402,33 +462,32 @@
     </div>
   </section>
 
-  <!-- TAB 3: FOOD MENU MANAGER (Matches aikagy.png) -->
+  <!-- ===================================================================== -->
+  <!-- TAB 4: DEDUPLICATED FOOD MENU MANAGER                                 -->
+  <!-- ===================================================================== -->
   <section id="tab-menu" class="tab-page">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
       <div>
         <h2 style="font-size:1.25rem;">Siridevi Hotel — Deduplicated Food Menu</h2>
-        <p style="font-size:0.8rem;color:var(--text-muted);">Changes update Customer Live Hologram Menu & Gemini AI Brain immediately.</p>
+        <p style="font-size:0.8rem;color:var(--text-muted);">Changes update Customer Fullscreen Menu & Gemini AI Brain immediately.</p>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <input id="adminMenuSearch" class="input-field" placeholder="Search 56 items..." style="width:210px;" oninput="renderAdminMenu()" />
         <button class="btn btn-cyan" onclick="openMenuModal(null)">+ Add Menu Item</button>
       </div>
     </div>
-
     <div id="adminMenuGrid" class="admin-menu-grid"></div>
   </section>
 
-  <!-- ADD / EDIT MENU ITEM MODAL (Matches glowing cyan modal in aikagy.png) -->
+  <!-- ADD / EDIT MENU ITEM MODAL -->
   <div id="menuModal" class="modal-backdrop">
     <form id="menuItemForm" class="modal-card">
-      <h3 id="modalTitle" style="font-size:1.2rem;font-weight:800;">Add / Edit Menu Item</h3>
+      <h3 style="font-size:1.2rem;font-weight:800;">Add / Edit Menu Item</h3>
       <input type="hidden" id="editItemId" />
-
       <div>
         <label class="field-label">Item Name (English)</label>
         <input id="editNameEn" class="input-field" required placeholder="e.g. Chicken Kottu" />
       </div>
-
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
           <label class="field-label">Sinhala Name (සිංහල)</label>
@@ -439,20 +498,11 @@
           <input id="editNameTa" class="input-field" placeholder="சிக்கன் கொத்து" />
         </div>
       </div>
-
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div>
           <label class="field-label">Category</label>
           <select id="editCategory" class="input-field">
-            <option>Short Eats</option>
-            <option>Rice & Curry</option>
-            <option>Kottu</option>
-            <option>Fried Rice</option>
-            <option>Noodles</option>
-            <option>Roti & Hoppers</option>
-            <option>Curries</option>
-            <option>Buns & Subs</option>
-            <option>Drinks</option>
+            <option>Short Eats</option><option>Rice & Curry</option><option>Kottu</option><option>Fried Rice</option><option>Noodles</option><option>Roti & Hoppers</option><option>Curries</option><option>Buns & Subs</option><option>Drinks</option>
           </select>
         </div>
         <div>
@@ -460,7 +510,6 @@
           <input id="editPrice" type="number" min="0" class="input-field" required placeholder="900" />
         </div>
       </div>
-
       <div>
         <label class="field-label">Food Image</label>
         <div style="display:flex;gap:8px;align-items:center;">
@@ -470,12 +519,10 @@
           </label>
         </div>
       </div>
-
       <label style="display:flex;align-items:center;gap:8px;font-size:0.84rem;cursor:pointer;">
         <input id="editAvailable" type="checkbox" checked style="accent-color:#00e5ff;" />
         Available for ordering
       </label>
-
       <div style="display:flex;justify-content:space-between;gap:10px;margin-top:6px;">
         <button type="button" id="deleteItemBtn" class="btn btn-danger" style="display:none;" onclick="deleteCurrentMenuItem()">Delete</button>
         <div style="display:flex;gap:8px;margin-left:auto;">
@@ -488,30 +535,128 @@
 
   <script>
     let ADMIN_MENU = [];
+    let ADMIN_ORDERS = [];
     let STATIONS = {};
     let TEACH_STEPS = [];
+    let seenAdminOrderIds = new Set();
+    let initialOrdersLoaded = false;
 
     function switchTab(tab) {
       document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
       document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === `tab-${tab}`));
     }
 
+    function playAdminOrderChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [784, 1046].forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.frequency.value = f;
+          g.gain.setValueAtTime(0.2, ctx.currentTime + idx * 0.15);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.15 + 0.4);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.15);
+          osc.stop(ctx.currentTime + idx * 0.15 + 0.42);
+        });
+      } catch (e) {}
+    }
+
     document.getElementById('pwmSlider').addEventListener('input', e => {
       document.getElementById('pwmValLabel').textContent = e.target.value;
     });
+
+    // Keyboard Emergency Spacebar Stop
+    window.addEventListener('keydown', e => {
+      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+        e.preventDefault();
+        sendMotor('stop');
+      }
+    });
+
+    // Hold-to-Move RC Drive Pad wiring (press & hold moves, release stops immediately!)
+    document.querySelectorAll('[data-holdcmd]').forEach(btn => {
+      const cmd = btn.dataset.holdcmd;
+      const startMove = (e) => {
+        e.preventDefault();
+        btn.classList.add('pressed');
+        sendMotor(cmd);
+      };
+      const stopMove = (e) => {
+        if (!btn.classList.contains('pressed')) return;
+        e.preventDefault();
+        btn.classList.remove('pressed');
+        sendMotor('stop');
+      };
+      btn.addEventListener('pointerdown', startMove);
+      btn.addEventListener('pointerup', stopMove);
+      btn.addEventListener('pointerleave', stopMove);
+      btn.addEventListener('pointercancel', stopMove);
+    });
+
+    function setQuickSpeed(pwm) {
+      document.getElementById('pwmSlider').value = pwm;
+      document.getElementById('pwmValLabel').textContent = pwm;
+      fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ motor_speed: pwm })
+      });
+    }
+
+    async function sendMotor(cmd) {
+      const speed = Number(document.getElementById('pwmSlider').value || 180);
+      await fetch(`/api/motor/${cmd}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ speed })
+      });
+    }
+
+    async function sendManeuver(kind) {
+      const speed = Number(document.getElementById('pwmSlider').value || 180);
+      await fetch('/api/motor/maneuver', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind, speed })
+      });
+    }
+
+    async function remoteCustomerUi(action, value) {
+      await fetch('/api/admin/remote_ui', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, value })
+      });
+    }
+
+    async function quickSpeak(text) {
+      await fetch('/api/announce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang: 'si' })
+      });
+    }
 
     async function initAdmin() {
       const res = await fetch('/api/bootstrap');
       const data = await res.json();
       ADMIN_MENU = data.menu || [];
+      ADMIN_ORDERS = data.orders || [];
       STATIONS = data.stations || {};
       const s = data.settings || {};
+
+      ADMIN_ORDERS.forEach(o => seenAdminOrderIds.add(o.id));
+      initialOrdersLoaded = true;
 
       document.getElementById('menuCountLabel').textContent = ADMIN_MENU.length;
       document.getElementById('pwmSlider').value = s.motor_speed || 180;
       document.getElementById('pwmValLabel').textContent = s.motor_speed || 180;
+      document.getElementById('waPhoneInput').value = s.whatsapp_number || '0768886814';
+      document.getElementById('waApiKeyInput').value = s.whatsapp_callmebot_apikey || '';
 
       renderStations();
+      renderAdminOrders();
       renderAdminMenu();
       renderTeachSteps();
     }
@@ -519,7 +664,7 @@
     function renderStations() {
       const names = Object.keys(STATIONS);
       document.getElementById('dashStationsGrid').innerHTML = names.map(n =>
-        `<button class="station-btn" onclick="dispatchStation('${n.replace(/'/g, "\\'")}')">${n}</button>`
+        `<button class="station-btn" onclick="dispatchStation('${n.replace(/'/g, "\\'")}')">${n.startsWith('Table') ? '🪑 ' : '📍 '}${n}</button>`
       ).join('');
 
       document.getElementById('teachStationPills').innerHTML = names.map(n =>
@@ -535,41 +680,111 @@
       });
     }
 
-    async function sendMotor(cmd) {
-      const speed = Number(document.getElementById('pwmSlider').value || 180);
-      await fetch(`/api/motor/${cmd}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ speed })
-      });
+    function renderAdminOrders() {
+      const activeOrders = ADMIN_ORDERS.filter(o => o.status !== 'completed');
+      document.getElementById('adminOrdersBadge').textContent = activeOrders.length;
+
+      // Mini dashboard feed (right column of Tab 1)
+      const mini = document.getElementById('dashMiniOrders');
+      if (!activeOrders.length) {
+        mini.innerHTML = `<div style="color:var(--text-muted);font-size:0.78rem;text-align:center;padding:12px;">දැනට නව ඇණවුම් නොමැත.</div>`;
+      } else {
+        mini.innerHTML = activeOrders.slice(0, 5).map(o => `
+          <div style="padding:9px 11px;border-radius:11px;background:rgba(15,25,44,0.92);border:1px solid var(--border-cyan);font-size:0.8rem;display:flex;flex-direction:column;gap:5px;">
+            <div style="display:flex;justify-content:space-between;font-weight:800;">
+              <span>🪑 ${o.table} (${o.id})</span>
+              <span style="color:var(--cyan);">Rs. ${o.total}</span>
+            </div>
+            <div style="color:var(--text-muted);font-size:0.75rem;">
+              ${(o.items || []).map(i => `${i.qty}× ${i.name_si || i.name}`).join(', ')}
+            </div>
+            <div style="display:flex;gap:6px;margin-top:2px;">
+              <button class="btn btn-cyan" style="flex:1;padding:4px 8px;font-size:0.73rem;" onclick="adminUpdateOrder('${o.id}', 'delivering', true)">🚀 Send Robot</button>
+              <a href="${o.whatsapp_url}" target="_blank" rel="noopener" class="btn" style="padding:4px 8px;font-size:0.73rem;text-decoration:none;color:#34d399;border-color:rgba(16,185,129,0.5);">📲 WhatsApp</a>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Full Orders Tab Grid
+      const grid = document.getElementById('adminOrdersGrid');
+      if (!ADMIN_ORDERS.length) {
+        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:36px;color:var(--text-muted);">No orders yet.</div>`;
+        return;
+      }
+      grid.innerHTML = ADMIN_ORDERS.map(o => `
+        <article class="admin-order-card" style="opacity:${o.status === 'completed' ? 0.6 : 1}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:1.05rem;">🪑 ${o.table} <span style="font-size:0.75rem;color:var(--text-muted);">(${o.id})</span></strong>
+            <span class="status-pill">${o.status.toUpperCase()}</span>
+          </div>
+          <div style="font-size:0.74rem;color:var(--text-muted);">${o.created_at || ''}</div>
+          <div style="display:flex;flex-direction:column;gap:4px;font-size:0.84rem;">
+            ${(o.items || []).map(it => `<div style="display:flex;justify-content:space-between;"><span>×${it.qty} ${it.name_si || it.name}</span><span>Rs. ${(it.price||0)*(it.qty||1)}</span></div>`).join('')}
+          </div>
+          <div style="display:flex;justify-content:space-between;font-weight:800;border-top:1px solid var(--border-subtle);padding-top:7px;">
+            <span>Total</span><span style="color:var(--cyan);">LKR ${o.total}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <button class="btn" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'preparing', false)">🍳 Cooking</button>
+            <button class="btn btn-cyan" style="flex:1;font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'delivering', true)">🚀 Send to ${o.table}</button>
+            <button class="btn" style="font-size:0.76rem;" onclick="adminUpdateOrder('${o.id}', 'completed', false)">✔️ Done</button>
+            <a href="${o.whatsapp_url}" target="_blank" rel="noopener" class="btn" style="width:100%;text-decoration:none;border-color:rgba(16,185,129,0.55);color:#34d399;font-size:0.78rem;">
+              📲 WhatsApp (0768886814) ${o.whatsapp_sent ? '✓ Auto-Sent' : '→ Send Order Msg'}
+            </a>
+          </div>
+        </article>
+      `).join('');
     }
 
-    // Live Telemetry & Camera Refresh
-    setInterval(async () => {
+    async function adminUpdateOrder(orderId, status, dispatchRobot) {
+      await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, dispatch_robot: dispatchRobot })
+      });
+      pollAdminLive();
+    }
+
+    // Live Telemetry, Orders & Camera Poll (Every 1.7s)
+    async function pollAdminLive() {
       try {
-        const res = await fetch('/api/state');
-        const st = await res.json();
-        document.querySelectorAll('[data-amode]').forEach(c => {
-          c.classList.toggle('active', c.dataset.amode === st.mode);
+        const [stRes, ordRes] = await Promise.all([fetch('/api/state'), fetch('/api/orders')]);
+        const st = await stRes.json();
+        const orders = await ordRes.json();
+
+        document.querySelectorAll('[data-amode]').forEach(c => c.classList.toggle('active', c.dataset.amode === st.mode));
+        document.getElementById('bridgeInfo').textContent = `ESP32: ${st.esp32_bridge || 'ready'} • Phone: ${st.phone_connected ? 'LIVE' : 'Standby'}`;
+
+        // Detect brand-new customer orders in Admin!
+        let newestOrder = null;
+        orders.forEach(o => {
+          if (!seenAdminOrderIds.has(o.id)) {
+            seenAdminOrderIds.add(o.id);
+            if (initialOrdersLoaded && !newestOrder) newestOrder = o;
+          }
         });
-        if (st.last_reply) {
-          document.getElementById('adminLastSpeech').textContent = st.last_reply;
+        ADMIN_ORDERS = orders;
+        renderAdminOrders();
+
+        if (newestOrder) {
+          playAdminOrderChime();
+          if (document.getElementById('autoPopWaCheck').checked && newestOrder.whatsapp_url && !newestOrder.whatsapp_sent) {
+            window.open(newestOrder.whatsapp_url, '_blank');
+          }
         }
-        document.getElementById('bridgeInfo').textContent =
-          `Pi Online • ESP32: ${st.esp32_bridge || 'ready'} • Phone: ${st.phone_connected ? 'Connected' : 'Standby'}`;
 
         const history = st.chat_history || [];
         const feed = document.getElementById('adminChatFeed');
         feed.innerHTML = history.map(m => `
-          <div class="chat-bubble ${m.role === 'Customer' ? 'bubble-user' : 'bubble-bot'}">
-            <div style="font-size:0.68rem;color:var(--text-muted);margin-bottom:2px;">${m.role} • ${m.time || ''}</div>
+          <div class="chat-bubble ${m.role.startsWith('Voice') || m.role === 'Customer' ? 'bubble-user' : 'bubble-bot'}">
+            <div style="font-size:0.66rem;color:var(--text-muted);">${m.role} • ${m.time || ''}</div>
             <div>${m.text}</div>
           </div>
         `).join('');
         feed.scrollTop = feed.scrollHeight;
       } catch (e) {}
 
-      // Refresh phone camera preview if available
       const img = document.getElementById('adminCamImg');
       const probe = new Image();
       probe.onload = () => {
@@ -578,7 +793,8 @@
         document.getElementById('camPlaceholder').style.display = 'none';
       };
       probe.src = '/api/camera/latest.jpg?t=' + Date.now();
-    }, 1600);
+    }
+    setInterval(pollAdminLive, 1700);
 
     document.getElementById('announceForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -593,18 +809,21 @@
       });
     });
 
-    // Settings & Path Teaching
     async function saveSystemSettings() {
+      const waPhone = document.getElementById('waPhoneInput').value.trim() || '0768886814';
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           motor_speed: Number(document.getElementById('pwmSlider').value),
           speech_rate: document.getElementById('rateSelect').value,
-          speech_pitch: document.getElementById('pitchSelect').value
+          speech_pitch: document.getElementById('pitchSelect').value,
+          whatsapp_number: waPhone,
+          whatsapp_callmebot_apikey: document.getElementById('waApiKeyInput').value.trim()
         })
       });
-      alert('System & Male Voice settings saved!');
+      document.getElementById('waNumLabel').textContent = waPhone;
+      alert('System, Voice & WhatsApp (0768886814) settings saved!');
     }
 
     function startPathRecording() {
@@ -635,7 +854,7 @@
     function renderTeachSteps() {
       const box = document.getElementById('visualPathSteps');
       if (!TEACH_STEPS.length) {
-        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">No steps recorded yet. Click direction buttons above to build path.</span>`;
+        box.innerHTML = `<span style="color:var(--text-muted);font-size:0.8rem;">No steps recorded yet.</span>`;
         return;
       }
       box.innerHTML = TEACH_STEPS.map((s, idx) =>
@@ -645,7 +864,7 @@
 
     async function saveTaughtPath() {
       const name = document.getElementById('stationNameInput').value.trim();
-      if (!name) return alert('Enter a table/station name first!');
+      if (!name) return alert('Enter a station name (e.g. Table 8)!');
       const res = await fetch('/api/stations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -659,11 +878,10 @@
 
     async function testTaughtPath() {
       const name = document.getElementById('stationNameInput').value.trim();
-      if (!name) return alert('Select or save a station first!');
+      if (!name) return alert('Select a station first!');
       await dispatchStation(name);
     }
 
-    // Food Menu Manager
     function renderAdminMenu() {
       const q = (document.getElementById('adminMenuSearch').value || '').trim().toLowerCase();
       const items = ADMIN_MENU.filter(m =>
@@ -702,9 +920,7 @@
       document.getElementById('menuModal').classList.add('open');
     }
 
-    function closeMenuModal() {
-      document.getElementById('menuModal').classList.remove('open');
-    }
+    function closeMenuModal() { document.getElementById('menuModal').classList.remove('open'); }
 
     async function uploadFoodPhoto(input) {
       if (!input.files || !input.files[0]) return;
@@ -712,9 +928,7 @@
       fd.append('image', input.files[0]);
       const res = await fetch('/api/menu/upload', { method: 'POST', body: fd });
       const data = await res.json();
-      if (data.ok) {
-        document.getElementById('editPhotoUrl').value = data.url;
-      }
+      if (data.ok) document.getElementById('editPhotoUrl').value = data.url;
     }
 
     document.getElementById('menuItemForm').addEventListener('submit', async e => {
@@ -735,11 +949,7 @@
         body: JSON.stringify({ action: 'upsert', item })
       });
       const data = await res.json();
-      if (data.ok) {
-        ADMIN_MENU = data.menu;
-        renderAdminMenu();
-        closeMenuModal();
-      }
+      if (data.ok) { ADMIN_MENU = data.menu; renderAdminMenu(); closeMenuModal(); }
     });
 
     async function deleteCurrentMenuItem() {
@@ -751,11 +961,7 @@
         body: JSON.stringify({ action: 'delete', id })
       });
       const data = await res.json();
-      if (data.ok) {
-        ADMIN_MENU = data.menu;
-        renderAdminMenu();
-        closeMenuModal();
-      }
+      if (data.ok) { ADMIN_MENU = data.menu; renderAdminMenu(); closeMenuModal(); }
     }
 
     initAdmin();
