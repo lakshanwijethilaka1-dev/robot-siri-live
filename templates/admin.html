@@ -228,6 +228,7 @@
     </nav>
 
     <div style="display:flex;align-items:center;gap:8px;">
+      <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 Voice Command</button>
       <span id="bridgeInfo" style="font-size:0.75rem;color:var(--text-muted);">Raspberry Pi & ESP32</span>
       <a href="/kitchen" class="btn" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">🍳 Kitchen</a>
       <a href="/" class="btn btn-cyan" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">📱 Live Head</a>
@@ -758,6 +759,14 @@
     }
 
     initAdmin();
+  </script>
+  <script src="/static/voice_helper.js"></script>
+  <script>
+    initSurfaceVoiceControl({
+      buttonId: 'adminVoiceBtn',
+      surfaceName: 'admin',
+      onActionDone: () => initAdmin()
+    });
   </script>
 </body>
 </html>

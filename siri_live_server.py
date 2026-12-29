@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """
-Robot Siri Live - Unified Trilingual AI Server (Customer Head + Kitchen KDS + Admin Suite)
-Designed for Raspberry Pi (aarch64) + ESP32 + Android Phone Head (Mic, Camera, Display, Speaker).
+Robot Siri Live - 100% FULL VOICE CONTROL Trilingual AI Server
+(Customer Live Robot Head + Hands-Free Kitchen KDS + Voice Admin Suite)
 Supports Sinhala (si-LK-SameeraNeural), Tamil (ta-LK-KumarNeural), and English (en-US-GuyNeural).
+
+Every physical & digital action is controllable 100% by Voice:
+- Physical Movement: forward, backward, left, right, stop, timed moves, spin 360, turn 180, dance, PWM speed
+- Autonomous Navigation: go to Table 1..N, Kitchen, Bar, return after order
+- Voice Path Teaching: start learning a new table path, record moves by voice, save path by voice
+- Full Zero-Touch UI: open/close menu, filter category, scroll up/down, change table, volume up/down
+- Full Voice Ordering: add items, change qty, remove items, clear cart, read total bill, confirm to kitchen
+- Hands-Free Kitchen & Admin Voice: mark order cooking/ready, dispatch robot to table, mark items sold-out / change price
 """
 
 import asyncio
@@ -19,7 +27,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, render_template, request, send_from_directory
+from flask import Flask, Response, jsonify, render_template, request
 
 try:
     import edge_tts
@@ -36,7 +44,6 @@ except ImportError:
 BASE_DIR = Path(__file__).resolve().parent
 HOME_DIR = Path.home()
 STATIC_DIR = BASE_DIR / "static"
-FOODS_DIR = STATIC_DIR / "foods"
 UPLOADS_DIR = STATIC_DIR / "uploads"
 TTS_CACHE_DIR = BASE_DIR / "tts_cache"
 
@@ -57,20 +64,24 @@ app = Flask(
 )
 
 STATE_LOCK = threading.Lock()
+MOTION_TOKEN = {"id": 0}  # Incremented to abort any running motion sequence instantaneously on STOP
+
 ROBOT_STATE = {
     "mode": "IDLE",  # IDLE, LISTENING, THINKING, SPEAKING, MOVING
-    "emotion": "happy",
+    "emotion": "happy",  # happy, talking, excited, wink, thinking, dancing, alert
     "active_table": "Table 1",
     "last_transcript": "",
-    "last_reply": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.",
+    "last_reply": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. මට ඕනෑම දෙයක් කටහඬින් කියන්න.",
     "last_lang": "si",
     "esp32_bridge": "detecting",
     "esp32_base_url": None,
     "phone_connected": False,
     "phone_last_seen": 0.0,
-    "battery_level": 100,
     "moving_target": None,
-    "outbound_queue": [],  # messages/actions pushed from Admin or Kitchen to Robot Phone Head
+    "teaching_station": None,  # Active station name when Voice Path Teaching is active
+    "teaching_steps": [],
+    "sleeping": False,  # Standby wake-word mode ("Hello Siri" / "හෙලෝ සිරි")
+    "outbound_queue": [],
     "chat_history": [],
 }
 
@@ -79,7 +90,6 @@ LATEST_CAMERA_FRAME = {
     "ts": 0.0,
 }
 
-# Male Robot Voices (Sri Lankan Sinhala, Sri Lankan Tamil, English)
 MALE_VOICES = {
     "si": "si-LK-SameeraNeural",
     "ta": "ta-LK-KumarNeural",
@@ -128,8 +138,7 @@ def load_settings() -> dict:
     if SETTINGS_FILE.is_file():
         try:
             data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            merged = {**DEFAULT_SETTINGS, **data}
-            return merged
+            return {**DEFAULT_SETTINGS, **data}
         except Exception:
             pass
     SETTINGS_FILE.write_text(json.dumps(DEFAULT_SETTINGS, indent=2), encoding="utf-8")
@@ -145,11 +154,7 @@ def save_settings(new_data: dict) -> dict:
 
 def load_menu() -> list:
     if not MENU_FILE.is_file():
-        if DEFAULT_MENU_FILE.is_file():
-            items = json.loads(DEFAULT_MENU_FILE.read_text(encoding="utf-8"))
-        else:
-            items = []
-        # Preserve any non-zero custom prices the user already set in ~/menu.json
+        items = json.loads(DEFAULT_MENU_FILE.read_text(encoding="utf-8")) if DEFAULT_MENU_FILE.is_file() else []
         if HOME_MENU_FILE.is_file():
             try:
                 old_items = json.loads(HOME_MENU_FILE.read_text(encoding="utf-8"))
@@ -176,7 +181,6 @@ def load_menu() -> list:
 
 
 def save_menu(items: list) -> None:
-    # Deduplicate by normalized name / id so duplicates never creep back in
     seen_ids = set()
     seen_names = set()
     deduped = []
@@ -190,14 +194,13 @@ def save_menu(items: list) -> None:
         item["id"] = item_id
         item.setdefault("name_si", item["name"])
         item.setdefault("name_ta", item["name"])
-        item.setdefault("category", "Main Course")
+        item.setdefault("category", "Short Eats")
         item.setdefault("price", 0)
         item.setdefault("photo", "/static/foods/chicken_kottu.jpg")
         item.setdefault("available", True)
         deduped.append(item)
 
     MENU_FILE.write_text(json.dumps(deduped, ensure_ascii=False, indent=2), encoding="utf-8")
-    # Also sync ~/menu.json safely (making a one-time backup first)
     try:
         bak = HOME_DIR / "menu.json.siri_bak"
         if HOME_MENU_FILE.is_file() and not bak.is_file():
@@ -224,7 +227,7 @@ def load_orders() -> list:
                         "status": o.get("status", "pending"),
                         "notes": o.get("notes", ""),
                         "lang": o.get("lang", "si"),
-                        "created_at": o.get("created_at") or o.get("timestamp") or o.get("time") or datetime.now().strftime("%H:%M:%S"),
+                        "created_at": o.get("created_at") or o.get("timestamp") or o.get("time") or datetime.now().strftime("%I:%M:%S %p"),
                     })
                 return normalized
         except Exception:
@@ -237,7 +240,6 @@ def save_orders(orders: list) -> None:
 
 
 def detect_esp32_bridge() -> str | None:
-    """Auto-detect local app.py bridge on port 5000 (HTTPS or HTTP)."""
     if ROBOT_STATE["esp32_base_url"]:
         return ROBOT_STATE["esp32_base_url"]
     ctx = ssl._create_unverified_context()
@@ -281,10 +283,8 @@ def bridge_request(path: str, method: str = "GET", payload: dict | bytes | None 
 
 
 def load_stations() -> dict:
-    # Try reading from existing app.py /api/v1/commands or ~/routes.json first
     remote = bridge_request("/api/v1/commands", "GET")
     if isinstance(remote, dict) and remote:
-        # Merge with local stations if present
         stations = dict(DEFAULT_STATIONS)
         if STATIONS_FILE.is_file():
             try:
@@ -314,9 +314,12 @@ def execute_motor_command(cmd_name: str, speed: int | None = None) -> dict:
     settings = load_settings()
     spd = speed if speed is not None else int(settings.get("motor_speed", 180))
     with STATE_LOCK:
-        ROBOT_STATE["mode"] = "IDLE" if cmd_name == "stop" else "MOVING"
         if cmd_name == "stop":
+            MOTION_TOKEN["id"] += 1
+            ROBOT_STATE["mode"] = "IDLE"
             ROBOT_STATE["moving_target"] = None
+        else:
+            ROBOT_STATE["mode"] = "MOVING"
 
     res = bridge_request(f"/cmd/{cmd_name}", "GET")
     if res is None:
@@ -324,41 +327,81 @@ def execute_motor_command(cmd_name: str, speed: int | None = None) -> dict:
     return {"ok": True, "cmd": cmd_name, "speed": spd, "bridge": res is not None}
 
 
+def run_motor_sequence(steps: list[dict], target_label: str = "Voice Move") -> None:
+    """Execute a timed sequence of motor commands asynchronously, abortable at any millisecond by STOP."""
+    if not steps:
+        return
+    with STATE_LOCK:
+        MOTION_TOKEN["id"] += 1
+        my_token = MOTION_TOKEN["id"]
+        ROBOT_STATE["mode"] = "MOVING"
+        ROBOT_STATE["moving_target"] = target_label
+
+    def _runner():
+        settings = load_settings()
+        default_spd = int(settings.get("motor_speed", 180))
+        for step in steps:
+            if MOTION_TOKEN["id"] != my_token:
+                return
+            cmd = str(step.get("cmd", "stop")).lower()
+            if cmd not in ("forward", "backward", "left", "right", "stop"):
+                continue
+            dur = max(0.1, min(float(step.get("duration", 1.5)), 20.0))
+            spd = int(step.get("speed") or default_spd)
+            bridge_request(f"/cmd/{cmd}", "GET")
+            bridge_request("/api/v1/move", "POST", {"cmd": cmd, "speed": spd})
+
+            # Record into active Voice Path Teaching buffer if teaching is active!
+            with STATE_LOCK:
+                if ROBOT_STATE["teaching_station"] and cmd != "stop":
+                    ROBOT_STATE["teaching_steps"].append({"cmd": cmd, "duration": dur})
+
+            end_t = time.time() + dur
+            while time.time() < end_t:
+                if MOTION_TOKEN["id"] != my_token:
+                    return
+                time.sleep(0.08)
+
+        if MOTION_TOKEN["id"] == my_token:
+            execute_motor_command("stop")
+
+    threading.Thread(target=_runner, daemon=True).start()
+
+
 def run_station_route(station_name: str) -> dict:
     stations = load_stations()
-    steps = stations.get(station_name, [])
-    with STATE_LOCK:
-        ROBOT_STATE["mode"] = "MOVING"
-        ROBOT_STATE["moving_target"] = station_name
-        ROBOT_STATE["active_table"] = station_name if station_name.lower().startswith("table") else ROBOT_STATE["active_table"]
+    # Case-insensitive station match
+    matched_name = station_name
+    for k in stations:
+        if k.lower() == station_name.lower():
+            matched_name = k
+            break
+    steps = stations.get(matched_name, [{"cmd": "forward", "duration": 2.5}, {"cmd": "stop", "duration": 0.2}])
 
-    # Try native bridge /api/v1/run first; otherwise replay steps directly
-    bridged = bridge_request("/api/v1/run", "POST", {"name": station_name})
-    if bridged is None and steps:
-        def _worker():
-            for step in steps:
-                if ROBOT_STATE.get("moving_target") != station_name:
-                    break
-                c = step.get("cmd", "stop")
-                dur = float(step.get("duration", 1.0))
-                execute_motor_command(c)
-                time.sleep(max(0.1, min(dur, 15.0)))
-            execute_motor_command("stop")
-        threading.Thread(target=_worker, daemon=True).start()
+    with STATE_LOCK:
+        MOTION_TOKEN["id"] += 1
+        my_token = MOTION_TOKEN["id"]
+        ROBOT_STATE["mode"] = "MOVING"
+        ROBOT_STATE["moving_target"] = matched_name
+        if matched_name.lower().startswith("table"):
+            ROBOT_STATE["active_table"] = matched_name
+
+    bridged = bridge_request("/api/v1/run", "POST", {"name": matched_name})
+    if bridged is None:
+        run_motor_sequence(steps, target_label=matched_name)
     else:
         def _reset_after():
-            time.sleep(4.0)
+            time.sleep(4.5)
             with STATE_LOCK:
-                if ROBOT_STATE["moving_target"] == station_name:
+                if MOTION_TOKEN["id"] == my_token and ROBOT_STATE["moving_target"] == matched_name:
                     ROBOT_STATE["mode"] = "IDLE"
                     ROBOT_STATE["moving_target"] = None
         threading.Thread(target=_reset_after, daemon=True).start()
 
-    return {"ok": True, "station": station_name, "steps": len(steps)}
+    return {"ok": True, "station": matched_name, "steps": len(steps)}
 
 
 def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
-    """Synthesize natural Male Robot speech in Sinhala, Tamil, or English via edge-tts."""
     clean_text = re.sub(r"[*_#`~]+", "", (text or "").strip())
     if not clean_text or edge_tts is None:
         return b""
@@ -386,7 +429,6 @@ def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
         if cache_path.is_file():
             return cache_path.read_bytes()
     except Exception:
-        # Retry without pitch/rate modifiers if edge-tts version rejects prosody params
         try:
             async def _gen_plain():
                 comm = edge_tts.Communicate(clean_text, voice=voice)
@@ -409,45 +451,131 @@ def detect_script_language(text: str) -> str:
     return "en"
 
 
-def build_system_instruction(menu_items: list, stations: list[str], cart: list, table_name: str) -> str:
+def create_order_record(table: str, items: list, lang: str, notes: str = "") -> dict:
+    orders = load_orders()
+    total = sum(int(i.get("price", 0)) * int(i.get("qty", 1)) for i in items)
+    order_id = f"ORD-{int(time.time()) % 100000}"
+    new_order = {
+        "id": order_id,
+        "table": table,
+        "items": items,
+        "total": total,
+        "status": "pending",
+        "notes": notes.strip(),
+        "lang": lang,
+        "created_at": datetime.now().strftime("%I:%M:%S %p"),
+    }
+    orders.insert(0, new_order)
+    save_orders(orders)
+    return new_order
+
+
+def build_full_voice_system_instruction(
+    menu_items: list,
+    stations: list[str],
+    cart: list,
+    table_name: str,
+    surface: str,
+    active_orders: list,
+    teaching_station: str | None,
+) -> str:
     compact_menu = [
-        f"- id:{m['id']} | EN:{m['name']} | SI:{m.get('name_si','')} | TA:{m.get('name_ta','')} | LKR {m.get('price',0)}"
+        f"- id:{m['id']} | EN:{m['name']} | SI:{m.get('name_si','')} | TA:{m.get('name_ta','')} | LKR {m.get('price',0)} | cat:{m.get('category','')}"
         for m in menu_items if m.get("available", True)
     ]
-    cart_summary = ", ".join(f"{c.get('id')} x{c.get('qty',1)}" for c in cart) if cart else "Empty"
+    cart_summary = ", ".join(f"{c.get('id')}({c.get('name')}) x{c.get('qty',1)} = Rs.{int(c.get('price',0))*int(c.get('qty',1))}" for c in cart) if cart else "Empty (0 items)"
+    cart_total = sum(int(c.get("price", 0)) * int(c.get("qty", 1)) for c in cart)
     stations_str = ", ".join(stations)
+    orders_summary = "; ".join(
+        f"{o['id']} ({o['table']}, {o['status']}, Rs.{o['total']})" for o in active_orders[:8]
+    ) or "None"
 
-    return f"""You are Robot Siri, the friendly, intelligent MALE AI Waiter Robot at SIRIDEVI HOTEL in Sri Lanka.
-Current customer table: {table_name}
-Current order cart on screen: {cart_summary}
-Available delivery stations: {stations_str}
+    return f"""You are Robot Siri, a LIVE, warm, intelligent, 100% FULL VOICE-CONTROLLED autonomous MALE AI Waiter & Companion Robot powered by Google Gemini at SIRIDEVI HOTEL in Sri Lanka.
+Caller surface: {surface} (customer_head, kitchen, or admin)
+Current table: {table_name}
+Current cart: {cart_summary} (Total: LKR {cart_total})
+Saved navigation stations: [{stations_str}]
+Active kitchen orders: [{orders_summary}]
+Voice Path Teaching currently active for: {teaching_station or "None"}
 
-CRITICAL LANGUAGE RULE (STRICT!):
-1. Detect the EXACT language the user spoke or typed:
-   - If the user spoke/typed in SINHALA (සිංහල or Singlish like "mata kottu ekak one"), set "lang": "si" and write "reply" ONLY in natural spoken Sinhala script (සිංහල අකුරෙන්, e.g., "හරි සර්, චිකන් කොත්තු එකක් ඇණවුමට එකතු කළා. තව මොනවද ගේන්න ඕනේ?").
-   - If the user spoke/typed in TAMIL (தமிழ் or Tanglish), set "lang": "ta" and write "reply" ONLY in natural spoken Sri Lankan Tamil script (தமிழ் எழுத்தில், e.g., "சரி, சிக்கன் கொத்து ஒன்றை ஆர்டரில் சேர்த்துள்ளேன். வேறு என்ன வேண்டும்?").
-   - If the user spoke/typed in ENGLISH, set "lang": "en" and write "reply" ONLY in warm, concise English.
-2. NEVER mix languages in "reply". Keep "reply" concise (1 to 2 short spoken sentences) so voice playback is snappy and natural.
-3. If a camera image is attached, you can see the customer through your front camera! Answer visual questions naturally if asked.
-4. When the customer asks to order food/drinks, match items from the SIRIDEVI HOTEL MENU below and include their exact `id` and `qty` in `cart_add`.
-5. When the customer asks to see the menu or asks what food is available, set `show_menu`: true (and optional `menu_category` such as "All", "Short Eats", "Rice & Curry", "Kottu", "Fried Rice", "Noodles", "Roti & Hoppers", "Curries", "Buns & Subs", "Drinks").
-6. When the customer confirms placing/sending the order to the kitchen (e.g. "ඔව් ඕඩර් එක දාන්න", "ඕකේ ගේන්න", "ஆமாம் ஆர்டர் போடுங்கள்", "confirm order"), set `confirm_order`: true!
-7. If the user gives a movement command (e.g. "Table 2 එකට යන්න", "කුස්සියට යන්න", "නවතින්න", "go to Table 1", "stop"), set `robot_action` to `"stop"`, `"forward"`, `"backward"`, `"left"`, `"right"`, or `"goto:<StationName>"` matching one of [{stations_str}].
-8. If the audio is pure background noise or silence with no human speech, return `"ignore": true` and empty `"reply": ""`.
+1. LIVE CONVERSATION & STRICT TRILINGUAL RULE (සිංහල • தமிழ் • English):
+   - Talk naturally, warmly, and intelligently—just like Gemini Live! Customers can chat with you about food recommendations (e.g. spicy vs mild, budget meals, drinks), ask questions about what you see through your live front camera, joke with you, OR command your body and ordering system.
+   - Detect the EXACT language spoken by the person and reply 100% in that SAME language:
+     * SINHALA (සිංහල or Singlish) -> "lang": "si", write "reply" ONLY in natural spoken Sri Lankan Sinhala script (සිංහල අකුරෙන්).
+     * TAMIL (தமிழ் or Tanglish) -> "lang": "ta", write "reply" ONLY in natural spoken Sri Lankan Tamil script (தமிழ் எழுத்தில்).
+     * ENGLISH -> "lang": "en", write "reply" ONLY in natural, friendly English.
+   - Keep "reply" conversational and concise (1 to 2 natural spoken sentences) so voice response is fast and lifelike.
+   - If `Customer message` is `"[PROACTIVE_CUSTOMER_ARRIVED]"` and a camera frame is attached, greet the newly arrived customer warmly in Sinhala (noticing politely if multiple people or a smile is visible) and ask how you can help!
+   - If the audio is pure background noise/cough/silence with no human speech directed at you, return `"ignore": true` and `"reply": ""`.
 
-Return STRICT JSON ONLY with this exact schema (no markdown fences):
+2. LIFELIKE FACIAL EXPRESSIONS (`emotion` — pick the most fitting expression for every reply!):
+   - `"happy"`: warm friendly smile (default welcoming mood)
+   - `"curious"`: attentive raised eyebrow (when asking a follow-up question or listening closely)
+   - `"excited"`: wide sparkling eyes & big grin (greetings, big orders, compliments, good news!)
+   - `"wink"`: playful friendly wink (jokes, "good choice!", "my pleasure!")
+   - `"dancing"`: joyful rhythmic party eyes (when asked to dance, sing, or celebrate)
+   - `"thinking"`: thoughtful expression (recommendations, calculating bill)
+   - `"sleepy"`: drowsy half-closed eyes (when asked to rest/sleep)
+   - `"alert"`: sharp focused eyes (emergency stop or urgent warning)
+
+3. 100% FULL VOICE CONTROL CAPABILITIES — CONTROL EVERYTHING BY VOICE:
+   A) PHYSICAL ROBOT MOVEMENT (`motor_sequence`, `goto_station`, `speed_pwm`, `emergency_stop`):
+      - Immediate STOP ("නවතින්න", "ඔහොම ඉන්න", "நில்", "stop"): set `"emergency_stop": true` and `"emotion": "alert"`.
+      - Timed directional moves ("ඉස්සරහට යන්න", "තත්පර 3ක් ඉස්සරහට", "පස්සට යන්න", "වමට හැරෙන්න", "දකුණට හැරෙන්න", "ලඟට එන්න", "forward", "back", "turn left", "turn right"):
+        populate `"motor_sequence": [{{"cmd": "forward"|"backward"|"left"|"right"|"stop", "duration": 2.0}}]`.
+      - Spin / Turn around ("වටයක් කැරකෙන්න", "ආපහු හැරෙන්න", "spin around"):
+        `"motor_sequence": [{{"cmd": "left", "duration": 1.6}}, {{"cmd": "stop", "duration": 0.1}}]`.
+      - Dance ("නටන්න", "ඩාන්ස් එකක් දාන්න", "dance"):
+        set `"emotion": "dancing"` and `"motor_sequence": [{{"cmd": "left", "duration": 0.45}}, {{"cmd": "right", "duration": 0.9}}, {{"cmd": "left", "duration": 0.45}}, {{"cmd": "stop", "duration": 0.1}}]`.
+      - Go to a Table or Room ("Table 2 එකට යන්න", "මේස අංක 3ට යන්න", "කුස්සියට යන්න", "බාර් එකට යන්න", "மேசை 1 க்கு போ", "go to Kitchen"):
+        set `"goto_station": "<ExactStationName>"` matching [{stations_str}].
+      - Speed control ("හෙමින් යන්න" -> 125, "සාමාන්‍ය වේගයෙන්" -> 180, "හයියෙන්/වේගයෙන් යන්න" -> 240):
+        set `"speed_pwm": 125..255`.
+
+   B) VOICE PATH TEACHING (`teach_action`):
+      - Start learning path ("Table 5 පාර ඉගෙන ගන්න"): `"teach_action": "start:Table 5"`.
+      - Save learned path ("මේ පාර save කරන්න"): `"teach_action": "save"`.
+      - Cancel path teaching ("පාර ඉගෙන ගන්න එක නවත්තන්න"): `"teach_action": "cancel"`.
+
+   C) ZERO-TOUCH SCREEN & UI VOICE CONTROL (`ui_actions` array):
+      - Open menu ("මෙනු එක පෙන්නන්න", "මොනවද කන්න තියෙන්නේ?", "show menu"): add `"open_menu"`.
+      - Filter menu category ("කොත්තු පෙන්නන්න", "බීම වර්ග පෙන්නන්න"): set `"menu_category"` to `"All"`, `"Short Eats"`, `"Rice & Curry"`, `"Kottu"`, `"Fried Rice"`, `"Noodles"`, `"Roti & Hoppers"`, `"Curries"`, `"Buns & Subs"`, or `"Drinks"` AND add `"open_menu"`.
+      - Close menu / show face ("මෙනු එක වහන්න", "මූණ පෙන්නන්න", "close menu"): add `"close_menu"`.
+      - Scroll screen ("පහළට කරන්න", "scroll down"): add `"scroll_down"`. ("උඩට ගන්න", "scroll up"): add `"scroll_up"`.
+      - Set table ("මේක මේස අංක 3", "set table to Table 4"): set `"set_table": "Table 3"`.
+      - Volume ("සද්දේ වැඩි කරන්න"): add `"volume_up"`. ("සද්දේ අඩු කරන්න"): add `"volume_down"`.
+      - Sleep / Wake ("නිදාගන්න"): add `"sleep_mode"` and `"emotion": "sleepy"`. ("හෙලෝ සිරි", "නැගිටින්න"): add `"wake_mode"`.
+
+   D) ZERO-TOUCH VOICE FOOD ORDERING (`cart_add`, `cart_remove`, `confirm_order`):
+      - Add/adjust items ("චිකන් කොත්තු දෙකයි කිරි තේ එකයි දාන්න"): `"cart_add": [{{"id": "chicken_kottu", "qty": 2}}, {{"id": "kiri_tea", "qty": 1}}]` (use negative qty like `-1` to reduce quantity).
+      - Remove item ("කිරි තේ අයින් කරන්න"): `"cart_remove": ["kiri_tea"]`.
+      - Clear cart ("ඕඩර් එකම අයින් කරන්න"): add `"clear_cart"` to `ui_actions`.
+      - Confirm & send to Kitchen ("හරි ඕඩර් එක දාන්න", "කුස්සියට යවන්න", "ஆர்டர் போடுங்கள்", "confirm order"): set `"confirm_order": true`.
+
+   E) HANDS-FREE KITCHEN & ADMIN VOICE COMMANDS (`kitchen_update`, `menu_update`):
+      - Update order & dispatch ("Table 2 කෑම හරි රොබෝව යවන්න"): `"kitchen_update": {{"target": "Table 2", "status": "delivering", "dispatch_robot": true}}`.
+      - Update menu price/stock ("ආප්ප ඉවරයි කියලා දාන්න", "චිකන් කොත්තු මිල 950 කරන්න"): `"menu_update": {{"id": "appa", "available": false}}` or `{{"id": "chicken_kottu", "price": 950}}`.
+
+Return STRICT JSON ONLY matching this exact schema:
 {{
   "ignore": false,
-  "transcript": "what the user said",
+  "transcript": "exact words heard",
   "lang": "si" | "ta" | "en",
-  "reply": "your spoken response in that exact language",
-  "emotion": "happy" | "talking" | "excited" | "wink",
-  "cart_add": [{{"id": "item_id", "qty": 1}}],
+  "reply": "natural spoken response in that exact language",
+  "emotion": "happy" | "curious" | "excited" | "wink" | "dancing" | "thinking" | "sleepy" | "alert",
+  "emergency_stop": false,
+  "motor_sequence": [],
+  "goto_station": "",
+  "speed_pwm": null,
+  "teach_action": "",
+  "ui_actions": [],
+  "menu_category": "",
+  "set_table": "",
+  "cart_add": [],
   "cart_remove": [],
   "confirm_order": false,
-  "show_menu": false,
-  "menu_category": "All",
-  "robot_action": ""
+  "kitchen_update": null,
+  "menu_update": null
 }}
 
 SIRIDEVI HOTEL MENU:
@@ -466,49 +594,65 @@ def extract_json_object(raw_text: str) -> dict:
     return json.loads(cleaned)
 
 
-def query_gemini_multimodal(
+FAST_STOP_PATTERNS = re.compile(
+    r"^(stop|halt|freeze|නවතින්න|නතර\s*වෙන්න|නවත්තන්න|ඔහොම\s*නවතින්න|நில்|நிறுத்து)[!.?]*$",
+    re.IGNORECASE,
+)
+
+
+def query_gemini_full_voice(
     audio_bytes: bytes | None,
     audio_mime: str,
     text_prompt: str,
     image_bytes: bytes | None,
     cart: list,
     table_name: str,
+    surface: str = "customer_head",
 ) -> dict:
+    # Instant zero-latency fast-path if text is an emergency stop!
+    if text_prompt and FAST_STOP_PATTERNS.match(text_prompt.strip()):
+        execute_motor_command("stop")
+        lang = detect_script_language(text_prompt)
+        stop_reply = {"si": "හරි, මම එතනම නැවතුනා.", "ta": "சரி, நின்றுவிட்டேன்.", "en": "Stopped immediately."}[lang]
+        return {
+            "ignore": False,
+            "transcript": text_prompt,
+            "lang": lang,
+            "reply": stop_reply,
+            "emotion": "alert",
+            "emergency_stop": True,
+        }
+
     api_key = load_gemini_api_key()
     menu_items = load_menu()
     stations = list(load_stations().keys())
+    active_orders = [o for o in load_orders() if o.get("status") != "completed"]
 
     if not api_key or genai is None:
         lang = detect_script_language(text_prompt) if text_prompt else "si"
-        fallback_msg = {
-            "si": "සමාවෙන්න, Gemini API Key එක පරීක්ෂා කරන්න. ඔබට තිරයෙන් කෑම ඇණවුම් කළ හැකියි.",
-            "ta": "மன்னிக்கவும், Gemini API திறவுகோலை சரிபார்க்கவும். திரையில் ஆர்டர் செய்யலாம்.",
-            "en": "Please check the Gemini API key on the Raspberry Pi. You can still order from the menu on screen.",
+        msg = {
+            "si": "කරුණාකර Raspberry Pi එකේ Gemini API Key එක පරීක්ෂා කරන්න.",
+            "ta": "தயவுசெய்து Gemini API திறவுகோலை சரிபார்க்கவும்.",
+            "en": "Please verify the Gemini API key on the Raspberry Pi.",
         }[lang]
-        return {
-            "ignore": False,
-            "transcript": text_prompt or "(Voice)",
-            "lang": lang,
-            "reply": fallback_msg,
-            "emotion": "talking",
-            "cart_add": [],
-            "cart_remove": [],
-            "confirm_order": False,
-            "show_menu": True,
-            "menu_category": "All",
-            "robot_action": "",
-        }
+        return {"ignore": False, "transcript": text_prompt or "(Voice)", "lang": lang, "reply": msg, "emotion": "alert"}
 
     client = genai.Client(api_key=api_key)
-    sys_prompt = build_system_instruction(menu_items, stations, cart, table_name)
+    sys_prompt = build_full_voice_system_instruction(
+        menu_items=menu_items,
+        stations=stations,
+        cart=cart,
+        table_name=table_name,
+        surface=surface,
+        active_orders=active_orders,
+        teaching_station=ROBOT_STATE.get("teaching_station"),
+    )
 
     contents = []
-    # Include brief recent conversation context
     with STATE_LOCK:
         recent = ROBOT_STATE["chat_history"][-6:]
     if recent:
-        history_str = "\n".join(f"{m['role']}: {m['text']}" for m in recent)
-        contents.append(f"Recent conversation:\n{history_str}")
+        contents.append("Recent conversation:\n" + "\n".join(f"{m['role']}: {m['text']}" for m in recent))
 
     if image_bytes:
         contents.append(genai_types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"))
@@ -516,11 +660,10 @@ def query_gemini_multimodal(
     if audio_bytes:
         contents.append(genai_types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime))
         contents.append(
-            "Listen carefully to the customer's voice audio above. Detect whether they spoke Sinhala, Tamil, or English, "
-            "and respond strictly in that exact same language as JSON."
+            "Understand the spoken voice command above (Sinhala, Tamil, or English) and output the full voice-control JSON."
         )
     elif text_prompt:
-        contents.append(f"Customer message: {text_prompt}")
+        contents.append(f"Spoken command: {text_prompt}")
 
     last_err = None
     for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
@@ -530,12 +673,11 @@ def query_gemini_multimodal(
                 contents=contents,
                 config=genai_types.GenerateContentConfig(
                     system_instruction=sys_prompt,
-                    temperature=0.35,
+                    temperature=0.3,
                     response_mime_type="application/json",
                 ),
             )
-            parsed = extract_json_object(resp.text or "{}")
-            return parsed
+            return extract_json_object(resp.text or "{}")
         except Exception as exc:
             last_err = exc
             continue
@@ -544,14 +686,110 @@ def query_gemini_multimodal(
         "ignore": False,
         "transcript": text_prompt or "",
         "lang": "si",
-        "reply": "සමාවෙන්න, මට එය පැහැදිලිව ඇසුනේ නැහැ. කරුණාකර නැවත කියන්න.",
+        "reply": "සමාවෙන්න, පැහැදිලිව ඇසුනේ නැහැ. නැවත කියන්න.",
         "emotion": "talking",
         "error": str(last_err) if last_err else "",
     }
 
 
+def apply_server_side_voice_actions(ai_result: dict) -> dict:
+    """Execute physical motor moves, station routes, path teaching, speed, kitchen & menu updates."""
+    effects = {}
+
+    if ai_result.get("emergency_stop"):
+        execute_motor_command("stop")
+        effects["stopped"] = True
+
+    if ai_result.get("speed_pwm") is not None:
+        try:
+            pwm = max(80, min(255, int(ai_result["speed_pwm"])))
+            save_settings({"motor_speed": pwm})
+            effects["speed_pwm"] = pwm
+        except Exception:
+            pass
+
+    teach_act = (ai_result.get("teach_action") or "").strip()
+    if teach_act:
+        if teach_act.lower().startswith("start:"):
+            st_name = teach_act.split(":", 1)[1].strip()
+            if st_name:
+                with STATE_LOCK:
+                    ROBOT_STATE["teaching_station"] = st_name
+                    ROBOT_STATE["teaching_steps"] = []
+                effects["teaching"] = f"started:{st_name}"
+        elif teach_act.lower() == "save":
+            with STATE_LOCK:
+                st_name = ROBOT_STATE.get("teaching_station")
+                steps = list(ROBOT_STATE.get("teaching_steps") or [])
+                ROBOT_STATE["teaching_station"] = None
+                ROBOT_STATE["teaching_steps"] = []
+            if st_name:
+                steps.append({"cmd": "stop", "duration": 0.2})
+                stations = load_stations()
+                stations[st_name] = steps
+                save_stations(stations)
+                effects["teaching"] = f"saved:{st_name}"
+        elif teach_act.lower() == "cancel":
+            with STATE_LOCK:
+                ROBOT_STATE["teaching_station"] = None
+                ROBOT_STATE["teaching_steps"] = []
+            effects["teaching"] = "cancelled"
+
+    set_table = (ai_result.get("set_table") or "").strip()
+    if set_table:
+        with STATE_LOCK:
+            ROBOT_STATE["active_table"] = set_table
+        effects["active_table"] = set_table
+
+    motor_seq = ai_result.get("motor_sequence")
+    if isinstance(motor_seq, list) and motor_seq and not ai_result.get("emergency_stop"):
+        run_motor_sequence(motor_seq, target_label="Voice Control")
+        effects["motor_sequence"] = len(motor_seq)
+
+    goto_st = (ai_result.get("goto_station") or "").strip()
+    if goto_st and not ai_result.get("emergency_stop"):
+        run_station_route(goto_st)
+        effects["goto_station"] = goto_st
+
+    # Kitchen voice status & dispatch
+    k_upd = ai_result.get("kitchen_update")
+    if isinstance(k_upd, dict) and k_upd.get("target"):
+        target = str(k_upd["target"]).strip().lower()
+        new_st = k_upd.get("status", "ready")
+        disp = bool(k_upd.get("dispatch_robot", False))
+        orders = load_orders()
+        matched_order = None
+        for o in orders:
+            if str(o.get("id", "")).lower() == target or str(o.get("table", "")).lower() == target:
+                if o.get("status") != "completed":
+                    o["status"] = new_st
+                    matched_order = o
+                    break
+        if matched_order:
+            save_orders(orders)
+            effects["kitchen_order"] = matched_order["id"]
+            if disp:
+                run_station_route(matched_order.get("table", "Table 1"))
+
+    # Menu voice price / availability update
+    m_upd = ai_result.get("menu_update")
+    if isinstance(m_upd, dict) and m_upd.get("id"):
+        items = load_menu()
+        for it in items:
+            if it.get("id") == m_upd["id"]:
+                if "available" in m_upd and m_upd["available"] is not None:
+                    it["available"] = bool(m_upd["available"])
+                if "price" in m_upd and m_upd["price"] is not None:
+                    it["price"] = int(float(m_upd["price"]))
+                save_menu(items)
+                effects["menu_updated"] = it["id"]
+                break
+
+    return effects
+
+
 # ---------------------------------------------------------------------------
-# HTML INTERFACE ROUTES (1. Customer Live Robot, 2. Kitchen KDS, 3. Admin)
+# HTML INTERFACE ROUTES
 # ---------------------------------------------------------------------------
 
 @app.route("/")
@@ -571,7 +809,7 @@ def admin_suite_ui():
 
 
 # ---------------------------------------------------------------------------
-# REST & LIVE AI API ENDPOINTS
+# API ENDPOINTS
 # ---------------------------------------------------------------------------
 
 @app.route("/api/bootstrap")
@@ -592,14 +830,13 @@ def api_state():
     if request.method == "POST":
         body = request.get_json(silent=True) or {}
         with STATE_LOCK:
-            for key in ("mode", "emotion", "active_table", "battery_level"):
+            for key in ("mode", "emotion", "active_table", "sleeping"):
                 if key in body:
                     ROBOT_STATE[key] = body[key]
             ROBOT_STATE["phone_connected"] = True
             ROBOT_STATE["phone_last_seen"] = time.time()
     with STATE_LOCK:
-        phone_online = (time.time() - ROBOT_STATE["phone_last_seen"]) < 12.0
-        ROBOT_STATE["phone_connected"] = phone_online
+        ROBOT_STATE["phone_connected"] = (time.time() - ROBOT_STATE["phone_last_seen"]) < 12.0
         queued = list(ROBOT_STATE["outbound_queue"])
         if request.args.get("consume") == "1":
             ROBOT_STATE["outbound_queue"].clear()
@@ -619,13 +856,8 @@ def api_camera_frame():
         with STATE_LOCK:
             ROBOT_STATE["phone_connected"] = True
             ROBOT_STATE["phone_last_seen"] = time.time()
-        # Forward to existing app.py /frame asynchronously if bridge is active
         if ROBOT_STATE.get("esp32_base_url"):
-            threading.Thread(
-                target=bridge_request,
-                args=("/frame", "POST", raw, "image/jpeg"),
-                daemon=True,
-            ).start()
+            threading.Thread(target=bridge_request, args=("/frame", "POST", raw, "image/jpeg"), daemon=True).start()
     return jsonify({"ok": True})
 
 
@@ -634,21 +866,6 @@ def api_camera_latest():
     if LATEST_CAMERA_FRAME["jpeg"]:
         return Response(LATEST_CAMERA_FRAME["jpeg"], mimetype="image/jpeg")
     return Response(status=204)
-
-
-@app.route("/api/camera/stream")
-def api_camera_stream():
-    def _gen():
-        last_ts = 0.0
-        while True:
-            ts = LATEST_CAMERA_FRAME["ts"]
-            jpg = LATEST_CAMERA_FRAME["jpeg"]
-            if jpg and ts != last_ts:
-                last_ts = ts
-                yield b"--frame\r\nContent-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
-            time.sleep(0.18)
-
-    return Response(_gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
 
 @app.route("/api/live/interact", methods=["POST"])
@@ -664,6 +881,7 @@ def api_live_interact():
     image_bytes = None
     cart = []
     table_name = ROBOT_STATE.get("active_table", "Table 1")
+    surface = "customer_head"
 
     if request.content_type and "multipart/form-data" in request.content_type:
         if "audio" in request.files:
@@ -677,6 +895,7 @@ def api_live_interact():
                 LATEST_CAMERA_FRAME["ts"] = time.time()
         text_prompt = (request.form.get("text") or "").strip()
         table_name = request.form.get("table") or table_name
+        surface = request.form.get("surface") or "customer_head"
         try:
             cart = json.loads(request.form.get("cart") or "[]")
         except Exception:
@@ -685,21 +904,20 @@ def api_live_interact():
         body = request.get_json(silent=True) or {}
         text_prompt = (body.get("text") or "").strip()
         table_name = body.get("table") or table_name
+        surface = body.get("surface") or "customer_head"
         cart = body.get("cart") or []
-        if body.get("image_b64"):
-            raw_b64 = body["image_b64"].split(",")[-1]
-            image_bytes = base64.b64decode(raw_b64)
 
     if not image_bytes and LATEST_CAMERA_FRAME["jpeg"] and (time.time() - LATEST_CAMERA_FRAME["ts"] < 8.0):
         image_bytes = LATEST_CAMERA_FRAME["jpeg"]
 
-    ai_result = query_gemini_multimodal(
+    ai_result = query_gemini_full_voice(
         audio_bytes=audio_bytes,
         audio_mime=audio_mime,
         text_prompt=text_prompt,
         image_bytes=image_bytes,
         cart=cart,
         table_name=table_name,
+        surface=surface,
     )
 
     if ai_result.get("ignore"):
@@ -713,28 +931,40 @@ def api_live_interact():
     reply_text = (ai_result.get("reply") or "").strip()
     transcript = (ai_result.get("transcript") or text_prompt or "").strip()
 
-    # Handle robot physical movement actions if requested by voice
-    robot_action = (ai_result.get("robot_action") or "").strip()
-    if robot_action:
-        if robot_action.startswith("goto:"):
-            target_station = robot_action.split(":", 1)[1].strip()
-            run_station_route(target_station)
-        elif robot_action in ("forward", "backward", "left", "right", "stop"):
-            execute_motor_command(robot_action)
+    # Sleep / Wake check
+    ui_actions = ai_result.get("ui_actions") or []
+    if isinstance(ui_actions, str):
+        ui_actions = [ui_actions]
+    if "wake_mode" in ui_actions:
+        with STATE_LOCK:
+            ROBOT_STATE["sleeping"] = False
+    elif ROBOT_STATE.get("sleeping") and surface == "customer_head":
+        # Check if user uttered wake word ("siri" / "සිරි" / "சிரி" / "wake" / "හෙලෝ")
+        if not re.search(r"(siri|සිරි|சிரி|හෙලෝ|hello|නැගිටින්න|wake)", transcript, re.IGNORECASE):
+            with STATE_LOCK:
+                ROBOT_STATE["mode"] = "IDLE"
+            return jsonify({"ignore": True, "sleeping": True})
+        with STATE_LOCK:
+            ROBOT_STATE["sleeping"] = False
+    if "sleep_mode" in ui_actions:
+        with STATE_LOCK:
+            ROBOT_STATE["sleeping"] = True
 
-    # Synthesize Male Robot Neural TTS audio
+    effects = apply_server_side_voice_actions(ai_result)
+
     mp3_bytes = synthesize_male_voice_mp3(reply_text, lang=lang) if reply_text else b""
     audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
 
     with STATE_LOCK:
-        ROBOT_STATE["mode"] = "SPEAKING" if reply_text else "IDLE"
+        if ROBOT_STATE["mode"] != "MOVING":
+            ROBOT_STATE["mode"] = "SPEAKING" if reply_text else "LISTENING"
         ROBOT_STATE["emotion"] = ai_result.get("emotion", "happy")
         ROBOT_STATE["last_transcript"] = transcript
         ROBOT_STATE["last_reply"] = reply_text
         ROBOT_STATE["last_lang"] = lang
         if transcript:
             ROBOT_STATE["chat_history"].append({
-                "role": "Customer",
+                "role": "Voice (" + surface.split("_")[0].title() + ")",
                 "text": transcript,
                 "lang": lang,
                 "time": datetime.now().strftime("%I:%M %p"),
@@ -746,7 +976,7 @@ def api_live_interact():
                 "lang": lang,
                 "time": datetime.now().strftime("%I:%M %p"),
             })
-        ROBOT_STATE["chat_history"] = ROBOT_STATE["chat_history"][-30:]
+        ROBOT_STATE["chat_history"] = ROBOT_STATE["chat_history"][-35:]
 
     return jsonify({
         "ignore": False,
@@ -754,19 +984,21 @@ def api_live_interact():
         "lang": lang,
         "reply": reply_text,
         "emotion": ai_result.get("emotion", "happy"),
+        "emergency_stop": bool(ai_result.get("emergency_stop")),
+        "ui_actions": ui_actions,
+        "menu_category": ai_result.get("menu_category") or "",
+        "set_table": ai_result.get("set_table") or "",
         "cart_add": ai_result.get("cart_add") or [],
         "cart_remove": ai_result.get("cart_remove") or [],
         "confirm_order": bool(ai_result.get("confirm_order")),
-        "show_menu": bool(ai_result.get("show_menu")),
-        "menu_category": ai_result.get("menu_category") or "All",
-        "robot_action": robot_action,
+        "effects": effects,
+        "teaching_station": ROBOT_STATE.get("teaching_station"),
         "audio_b64": audio_b64,
     })
 
 
 @app.route("/api/announce", methods=["POST"])
 def api_announce():
-    """Let Admin or Kitchen speak directly through the Robot Phone's Male Speaker."""
     body = request.get_json(silent=True) or {}
     text = (body.get("text") or "").strip()
     if not text:
@@ -852,8 +1084,7 @@ def api_menu_upload():
     if ext not in (".jpg", ".jpeg", ".png", ".webp", ".svg"):
         ext = ".jpg"
     fname = f"item_{int(time.time()*1000)}{ext}"
-    dest = UPLOADS_DIR / fname
-    f.save(str(dest))
+    f.save(str(UPLOADS_DIR / fname))
     return jsonify({"ok": True, "url": f"/static/uploads/{fname}"})
 
 
@@ -863,28 +1094,14 @@ def api_orders():
         return jsonify(load_orders())
 
     body = request.get_json(silent=True) or {}
-    orders = load_orders()
     items = body.get("items") or []
     if not items:
         return jsonify({"ok": False, "error": "No items in order"}), 400
 
     table = body.get("table") or ROBOT_STATE.get("active_table", "Table 1")
     lang = body.get("lang") or ROBOT_STATE.get("last_lang", "si")
-    total = sum(int(i.get("price", 0)) * int(i.get("qty", 1)) for i in items)
-    order_id = f"ORD-{int(time.time()) % 100000}"
-
-    new_order = {
-        "id": order_id,
-        "table": table,
-        "items": items,
-        "total": total,
-        "status": "pending",
-        "notes": (body.get("notes") or "").strip(),
-        "lang": lang,
-        "created_at": datetime.now().strftime("%I:%M:%S %p"),
-    }
-    orders.insert(0, new_order)
-    save_orders(orders)
+    new_order = create_order_record(table=table, items=items, lang=lang, notes=body.get("notes") or "")
+    total = new_order["total"]
 
     confirm_phrases = {
         "si": f"ස්තූතියි! {table} ඇණවුම කුස්සියට යැව්වා. මුළු මුදල රුපියල් {total} යි.",
@@ -895,12 +1112,7 @@ def api_orders():
     mp3_bytes = synthesize_male_voice_mp3(spoken, lang=lang)
     audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
 
-    return jsonify({
-        "ok": True,
-        "order": new_order,
-        "spoken": spoken,
-        "audio_b64": audio_b64,
-    })
+    return jsonify({"ok": True, "order": new_order, "spoken": spoken, "audio_b64": audio_b64})
 
 
 @app.route("/api/orders/<order_id>/status", methods=["POST"])
@@ -993,7 +1205,6 @@ def api_settings():
 
 
 def _run_http_mirror(port: int = 5480):
-    """Run an optional plain-HTTP listener for Kitchen/Admin screens on LAN."""
     try:
         app.run(host="0.0.0.0", port=port, threaded=True, use_reloader=False)
     except Exception:
@@ -1021,12 +1232,11 @@ if __name__ == "__main__":
     if ssl_ctx:
         threading.Thread(target=_run_http_mirror, args=(http_port,), daemon=True).start()
         print(f"\n=======================================================")
-        print(f" ROBOT SIRI LIVE AI SERVER ONLINE!")
-        print(f" [Phone Robot Head - Mic/Cam/Voice]: https://0.0.0.0:{https_port}/")
-        print(f" [Kitchen Display (KDS)]:            http://0.0.0.0:{http_port}/kitchen")
-        print(f" [Admin Control & Menu Suite]:       https://0.0.0.0:{https_port}/admin")
+        print(f" ROBOT SIRI 100% FULL VOICE CONTROL SERVER ONLINE!")
+        print(f" [Phone Robot Head - Full Voice]: https://0.0.0.0:{https_port}/")
+        print(f" [Kitchen Voice KDS]:             https://0.0.0.0:{https_port}/kitchen")
+        print(f" [Admin Voice Command Suite]:     https://0.0.0.0:{https_port}/admin")
         print(f"=======================================================\n")
         app.run(host="0.0.0.0", port=https_port, ssl_context=ssl_ctx, threaded=True, use_reloader=False)
     else:
-        print(f"Starting HTTP mode on port {http_port} (no cert.pem found)...")
         app.run(host="0.0.0.0", port=http_port, threaded=True, use_reloader=False)

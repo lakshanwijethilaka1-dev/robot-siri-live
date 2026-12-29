@@ -116,6 +116,7 @@
     </div>
 
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button id="kitchenVoiceBtn" class="btn">🎤 Voice Command</button>
       <button class="btn" onclick="callRobotToKitchen()">🤖 Call Robot to Kitchen</button>
       <a href="/" class="btn" style="text-decoration:none;">📱 Robot Face</a>
       <a href="/admin" class="btn" style="text-decoration:none;">⚙️ Admin</a>
@@ -326,6 +327,14 @@
 
     pollOrders();
     setInterval(pollOrders, 2200);
+  </script>
+  <script src="/static/voice_helper.js"></script>
+  <script>
+    initSurfaceVoiceControl({
+      buttonId: 'kitchenVoiceBtn',
+      surfaceName: 'kitchen',
+      onActionDone: () => pollOrders()
+    });
   </script>
 </body>
 </html>

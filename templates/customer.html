@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Robot Siri Live — Siridevi Hotel AI Waiter</title>
-  <meta name="description" content="Live Trilingual AI Waiter Robot Head & Holographic Ordering Interface for Siridevi Hotel" />
+  <title>Robot Siri Live — Eye-Tracking & Full Gemini Voice AI</title>
+  <meta name="description" content="100% Full Voice Control & Real-Time Eye-Tracking AI Waiter Robot Head for Siridevi Hotel" />
   <link rel="stylesheet" href="/static/siri_theme.css" />
   <style>
     body {
@@ -36,15 +36,15 @@
       color: #021019;
       font-weight: 800;
       border: 2px solid #7ef4ff;
-      box-shadow: 0 0 35px rgba(0, 229, 255, 0.5);
+      box-shadow: 0 0 38px rgba(0, 229, 255, 0.55);
       cursor: pointer;
     }
     .hud-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 14px;
-      background: rgba(6, 11, 20, 0.85);
+      padding: 9px 14px;
+      background: rgba(6, 11, 20, 0.88);
       border-bottom: 1px solid var(--border-subtle);
       z-index: 30;
       gap: 8px;
@@ -56,21 +56,21 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 12px 16px 18px;
-      gap: 12px;
+      padding: 10px 16px 12px;
+      gap: 10px;
       overflow: hidden;
     }
     .cam-pip {
       position: absolute;
-      top: 12px;
-      left: 14px;
-      width: 112px;
-      height: 84px;
+      top: 10px;
+      left: 12px;
+      width: 118px;
+      height: 88px;
       border-radius: 12px;
       overflow: hidden;
-      border: 1px solid var(--border-cyan);
+      border: 1.5px solid var(--border-cyan);
       background: #050912;
-      box-shadow: 0 0 16px rgba(0, 229, 255, 0.2);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.22);
       z-index: 15;
     }
     .cam-pip video {
@@ -79,14 +79,28 @@
       object-fit: cover;
       transform: scaleX(-1);
     }
+    .track-dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid #00e5ff;
+      box-shadow: 0 0 10px #00e5ff;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      left: 50%;
+      top: 50%;
+      transition: left 0.08s linear, top 0.08s linear, opacity 0.2s ease;
+      opacity: 0;
+    }
     .cam-rec {
       position: absolute;
       top: 5px;
       left: 6px;
-      font-size: 0.63rem;
+      font-size: 0.62rem;
       font-weight: 700;
       color: #fecaca;
-      background: rgba(15, 23, 42, 0.78);
+      background: rgba(15, 23, 42, 0.82);
       padding: 2px 6px;
       border-radius: 999px;
       display: flex;
@@ -105,8 +119,8 @@
 
     .lang-floating {
       position: absolute;
-      top: 12px;
-      right: 14px;
+      top: 10px;
+      right: 12px;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -114,22 +128,37 @@
       z-index: 15;
     }
 
+    .emotion-pill {
+      font-size: 0.7rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+      font-weight: 700;
+    }
+
+    .robot-head-wrap {
+      width: min(315px, 68vw);
+      will-change: transform;
+    }
+
     .speech-box {
-      max-width: 640px;
+      max-width: 680px;
       width: 100%;
       text-align: center;
       padding: 10px 16px;
       border-radius: 16px;
-      background: rgba(12, 21, 37, 0.78);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      min-height: 66px;
+      background: rgba(12, 21, 37, 0.82);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      min-height: 68px;
       display: flex;
       flex-direction: column;
       justify-content: center;
       gap: 4px;
     }
     .speech-reply {
-      font-size: clamp(1.02rem, 2.7vw, 1.32rem);
+      font-size: clamp(1.02rem, 2.7vw, 1.3rem);
       font-weight: 700;
       color: #f8fafc;
       line-height: 1.4;
@@ -137,7 +166,12 @@
     .speech-heard {
       font-size: 0.8rem;
       color: var(--cyan-soft);
-      opacity: 0.9;
+    }
+    .voice-hint-bar {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      text-align: center;
+      min-height: 18px;
     }
 
     .bottom-dock {
@@ -146,14 +180,14 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      padding: 10px 14px 14px;
-      background: rgba(7, 12, 22, 0.92);
+      padding: 8px 14px 12px;
+      background: rgba(7, 12, 22, 0.94);
       border-top: 1px solid var(--border-subtle);
       z-index: 25;
     }
     .mic-orb {
-      width: 56px;
-      height: 56px;
+      width: 54px;
+      height: 54px;
       border-radius: 50%;
       border: 2px solid var(--cyan);
       background: radial-gradient(circle, rgba(0,229,255,0.28), rgba(8,18,34,0.95));
@@ -161,18 +195,18 @@
       display: grid;
       place-items: center;
       cursor: pointer;
-      box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.38);
       transition: all 0.2s ease;
     }
     .mic-orb.recording {
-      background: radial-gradient(circle, rgba(239,68,68,0.45), rgba(40,10,16,0.95));
+      background: radial-gradient(circle, rgba(239,68,68,0.48), rgba(40,10,16,0.95));
       border-color: #f87171;
       color: #fecaca;
-      box-shadow: 0 0 28px rgba(239, 68, 68, 0.65);
-      transform: scale(1.07);
+      box-shadow: 0 0 30px rgba(239, 68, 68, 0.7);
+      transform: scale(1.08);
     }
     .vad-meter {
-      width: 70px;
+      width: 68px;
       height: 8px;
       border-radius: 999px;
       background: rgba(30, 41, 59, 0.9);
@@ -183,41 +217,44 @@
       height: 100%;
       width: 4%;
       background: linear-gradient(90deg, #00e5ff, #34d399);
-      transition: width 0.08s linear;
+      transition: width 0.07s linear;
     }
 
-    /* Holographic Cyber Menu Drawer (matches Cyber-Bites hologram mockup) */
+    /* 100% EDGE-TO-EDGE FULL-SCREEN VOICE MENU (Triggered when customer says "මෙනු එක" / "Menu") */
     .menu-drawer {
       position: fixed;
-      inset: 54px 0 0 0;
-      z-index: 80;
-      background: rgba(5, 10, 19, 0.96);
-      backdrop-filter: blur(18px);
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      z-index: 150;
+      background: radial-gradient(circle at 50% 0%, #0d213a 0%, #040811 80%);
       display: grid;
-      grid-template-columns: 1fr 310px;
-      gap: 14px;
-      padding: 14px;
-      transform: translateY(104%);
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      grid-template-columns: 1fr 320px;
+      gap: 12px;
+      padding: 12px;
+      transform: scale(0.96) translateY(105%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
     }
-    .menu-drawer.open { transform: translateY(0); }
-
+    .menu-drawer.open {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
     @media (max-width: 820px) {
       .menu-drawer {
         grid-template-columns: 1fr;
         grid-template-rows: 1fr auto;
-        padding: 10px;
-        gap: 10px;
+        padding: 8px;
+        gap: 8px;
       }
-      .cart-panel {
-        max-height: 36dvh;
-      }
+      .cart-panel { max-height: 34dvh; }
     }
-
     .holo-frame {
       border: 1px solid var(--border-cyan);
       border-radius: 16px;
-      background: rgba(10, 19, 34, 0.88);
+      background: rgba(10, 19, 34, 0.9);
       box-shadow: inset 0 0 24px rgba(0, 229, 255, 0.07), 0 0 22px rgba(0, 229, 255, 0.14);
       display: flex;
       flex-direction: column;
@@ -246,16 +283,16 @@
       background: var(--cyan);
       color: #02131f;
       border-color: #8cf6ff;
-      box-shadow: 0 0 14px rgba(0, 229, 255, 0.45);
     }
     .food-grid {
       flex: 1;
       overflow-y: auto;
       padding: 12px;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
       gap: 11px;
       align-content: start;
+      scroll-behavior: smooth;
     }
     .food-card {
       background: rgba(14, 24, 42, 0.95);
@@ -264,11 +301,6 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      transition: transform 0.15s ease, border-color 0.18s ease;
-    }
-    .food-card:hover {
-      border-color: var(--cyan);
-      transform: translateY(-2px);
     }
     .food-img-wrap {
       position: relative;
@@ -277,16 +309,12 @@
       background: #09101d;
       overflow: hidden;
     }
-    .food-img-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+    .food-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
     .price-tag {
       position: absolute;
       bottom: 6px;
       right: 6px;
-      background: rgba(4, 10, 20, 0.88);
+      background: rgba(4, 10, 20, 0.9);
       border: 1px solid var(--border-cyan);
       color: #7ef4ff;
       font-size: 0.74rem;
@@ -302,30 +330,8 @@
       flex: 1;
       justify-content: space-between;
     }
-    .food-title {
-      font-size: 0.86rem;
-      font-weight: 700;
-      line-height: 1.28;
-      color: #f1f5f9;
-    }
-    .food-sub {
-      font-size: 0.72rem;
-      color: var(--text-muted);
-    }
-    .cart-panel {
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .cart-list {
-      flex: 1;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      min-height: 60px;
-    }
+    .cart-panel { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+    .cart-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; min-height: 55px; }
     .cart-row {
       display: flex;
       align-items: center;
@@ -349,41 +355,33 @@
     }
     .toast-banner {
       position: fixed;
-      top: 64px;
+      top: 60px;
       left: 50%;
       transform: translateX(-50%);
       z-index: 160;
       background: rgba(6, 24, 38, 0.96);
       border: 1px solid var(--cyan);
       color: #a5f3fc;
-      padding: 10px 18px;
+      padding: 9px 18px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
       box-shadow: 0 0 24px rgba(0, 229, 255, 0.4);
       display: none;
     }
   </style>
 </head>
 <body>
-  <!-- One-Tap Live Robot Activation (Unlocks Android Mic, Camera, Speaker & WakeLock) -->
+  <!-- Initial 1-Tap Browser Audio/Camera Unlock -->
   <div id="wakeOverlay" class="wake-overlay">
-    <div class="brand-icon" style="width:68px;height:68px;border-radius:20px;">
-      <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#00e5ff" stroke-width="2">
-        <rect x="3" y="6" width="18" height="13" rx="4"/>
-        <circle cx="9" cy="12" r="1.6" fill="#00e5ff"/>
-        <circle cx="15" cy="12" r="1.6" fill="#00e5ff"/>
-        <path d="M9.5 15.5c1.5 1.2 3.5 1.2 5 0" stroke-linecap="round"/>
-        <path d="M12 3v3"/>
-      </svg>
-    </div>
-    <h1 style="font-size:1.65rem;font-weight:800;">Robot Siri — Live Mode</h1>
-    <p style="max-width:410px;color:var(--text-muted);font-size:0.92rem;line-height:1.5;">
-      සිංහල • தமிழ் • English Live AI Waiter<br/>
-      Phone එකේ <b>Mic, Camera, Display සහ Speaker</b> සියල්ල සක්‍රීය කිරීමට පහත බොත්තම ඔබන්න.
+    <div class="brand-icon" style="width:72px;height:72px;border-radius:22px;font-size:2rem;">🤖</div>
+    <h1 style="font-size:1.65rem;font-weight:800;">Robot Siri — Gemini Live Mode</h1>
+    <p style="max-width:430px;color:var(--text-muted);font-size:0.92rem;line-height:1.55;">
+      100% Full Voice Control • සිංහල • தமிழ் • English<br/>
+      👀 <b>කස්ටමර් හැරෙන පැත්තට ඇස් හැරෙන Live Eye-Tracking</b> සහ Gemini Live කතාබහ සක්‍රීය කිරීමට ඔබන්න:
     </p>
-    <button id="startLiveBtn" class="wake-btn">⚡ START LIVE ROBOT</button>
-    <div style="display:flex;gap:12px;margin-top:6px;font-size:0.8rem;">
+    <button id="startLiveBtn" class="wake-btn">⚡ GO LIVE (FULL VOICE + EYE TRACKING)</button>
+    <div style="display:flex;gap:14px;margin-top:6px;font-size:0.8rem;">
       <a href="/kitchen" style="color:var(--cyan-soft);text-decoration:none;">🍳 Kitchen Display →</a>
       <span style="color:#334155;">|</span>
       <a href="/admin" style="color:var(--cyan-soft);text-decoration:none;">⚙️ Admin Panel →</a>
@@ -392,19 +390,18 @@
 
   <div id="toastBanner" class="toast-banner"></div>
 
-  <!-- Top HUD -->
   <header class="hud-bar">
     <div class="brand">
       <div class="brand-icon">🤖</div>
       <div>
-        <div style="font-size:0.95rem;line-height:1.1;">SIRIDEVI HOTEL</div>
-        <div style="font-size:0.68rem;color:var(--cyan-soft);font-weight:600;">Robot Siri • Live AI</div>
+        <div style="font-size:0.93rem;line-height:1.1;">SIRIDEVI HOTEL</div>
+        <div id="subStatusText" style="font-size:0.68rem;color:var(--cyan-soft);font-weight:600;">Gemini Live Voice • Eye-Tracking ON</div>
       </div>
-      <span id="liveConnPill" class="status-pill"><span class="status-dot"></span>Live</span>
+      <span id="liveConnPill" class="status-pill"><span class="status-dot"></span>LIVE</span>
     </div>
 
-    <div style="display:flex;align-items:center;gap:8px;">
-      <select id="tableSelect" class="input-field" style="width:auto;padding:5px 10px;font-size:0.78rem;font-weight:700;">
+    <div style="display:flex;align-items:center;gap:7px;">
+      <select id="tableSelect" class="input-field" style="width:auto;padding:5px 9px;font-size:0.78rem;font-weight:700;">
         <option value="Table 1">Table 1</option>
         <option value="Table 2">Table 2</option>
         <option value="Table 3">Table 3</option>
@@ -412,35 +409,39 @@
         <option value="Table 5">Table 5</option>
         <option value="Table 6">Table 6</option>
       </select>
-      <button id="toggleMenuBtn" class="btn btn-cyan" style="padding:7px 13px;font-size:0.8rem;">
+      <button id="toggleMenuBtn" class="btn btn-cyan" style="padding:6px 12px;font-size:0.78rem;">
         🍽️ MENU (<span id="cartCountBadge">0</span>)
       </button>
-      <button id="fullscreenBtn" class="btn" style="padding:7px 10px;" title="Fullscreen Face">⛶</button>
+      <button id="fullscreenBtn" class="btn" style="padding:6px 9px;" title="Fullscreen">⛶</button>
     </div>
   </header>
 
-  <!-- Center Animated Robot Siri Face Stage (Matches uploaded Robot Siri Head photo) -->
+  <!-- LIVE EYE-TRACKING & EXPRESSIVE ROBOT FACE STAGE -->
   <main class="face-stage">
+    <!-- Front Camera Eye-Tracking Preview + Target Reticle -->
     <div class="cam-pip" id="camPip">
       <video id="camVideo" autoplay playsinline muted></video>
+      <div id="trackDot" class="track-dot"></div>
       <canvas id="camCanvas" width="360" height="270" style="display:none;"></canvas>
-      <div class="cam-rec"><i></i>CAM</div>
+      <canvas id="trackCanvas" width="96" height="72" style="display:none;"></canvas>
+      <div class="cam-rec"><i></i>EYE-TRACK</div>
     </div>
 
     <div class="lang-floating">
       <span id="detectedLangBadge" class="badge-lang">🇱🇰 සිංහල • தமிழ் • EN</span>
-      <button id="autoVadToggle" class="btn" style="padding:5px 10px;font-size:0.72rem;border-color:var(--border-cyan);color:#7ef4ff;">
-        🎙️ Auto-Listen: ON
+      <span id="emotionBadge" class="emotion-pill">😊 Happy</span>
+      <button id="autoVadToggle" class="btn" style="padding:4px 9px;font-size:0.7rem;border-color:var(--border-cyan);color:#7ef4ff;">
+        🎙️ Always-On Voice: ON
       </button>
     </div>
 
-    <!-- Glowing Futuristic White-Helmet & Cyan-Visor Robot Siri Head -->
+    <!-- Expressive Animated Robot Siri Head with Dynamic Eyebrows, Eye-Tracking Pupils, Cheeks & Lip-Sync Mouth -->
     <div id="robotHeadWrap" class="robot-head-wrap">
-      <svg viewBox="0 0 360 320" width="100%" height="100%" aria-label="Robot Siri Animated Face">
+      <svg viewBox="0 0 360 320" width="100%" height="100%" aria-label="Robot Siri Live Animated Face">
         <defs>
           <radialGradient id="auraGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.34"/>
-            <stop offset="70%" stop-color="#0284c7" stop-opacity="0.08"/>
+            <stop id="auraStop" offset="0%" stop-color="#00e5ff" stop-opacity="0.36"/>
+            <stop offset="72%" stop-color="#0284c7" stop-opacity="0.08"/>
             <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
           </radialGradient>
           <linearGradient id="helmetGrad" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -452,8 +453,8 @@
             <stop offset="0%" stop-color="#111c2d"/>
             <stop offset="100%" stop-color="#050911"/>
           </linearGradient>
-          <filter id="cyanGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="6" result="blur"/>
+          <filter id="cyanGlow" x="-45%" y="-45%" width="190%" height="190%">
+            <feGaussianBlur stdDeviation="5.5" result="blur"/>
             <feMerge>
               <feMergeNode in="blur"/>
               <feMergeNode in="SourceGraphic"/>
@@ -461,41 +462,62 @@
           </filter>
         </defs>
 
-        <!-- Ambient Glow Aura -->
-        <circle cx="180" cy="155" r="150" fill="url(#auraGrad)"/>
+        <circle cx="180" cy="155" r="152" fill="url(#auraGrad)"/>
 
-        <!-- Neck Joint -->
+        <!-- Neck -->
         <rect x="146" y="264" width="68" height="30" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="2"/>
         <line x1="154" y1="276" x2="206" y2="276" stroke="#00e5ff" stroke-opacity="0.5" stroke-width="2"/>
 
-        <!-- Side Ear Pods -->
-        <rect id="leftEar" x="30" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
-        <rect id="rightEar" x="306" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
+        <!-- Ear Pods (Pulse when listening / dancing) -->
+        <rect id="leftEar" x="29" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
+        <rect id="rightEar" x="307" y="114" width="24" height="84" rx="12" fill="#0f172a" stroke="#00e5ff" stroke-width="3"/>
 
-        <!-- Outer White Futuristic Helmet -->
+        <!-- Futuristic White Helmet -->
         <rect x="48" y="34" width="264" height="236" rx="84" fill="url(#helmetGrad)" stroke="#7ef4ff" stroke-width="2.5"/>
-        <!-- Top Forehead Sensor Accent -->
         <path d="M122 42 Q180 32 238 42 L224 56 Q180 49 136 56 Z" fill="#0f172a"/>
 
-        <!-- Inner Glossy Dark Visor -->
+        <!-- Dark Glass Visor -->
         <rect x="68" y="66" width="224" height="176" rx="58" fill="url(#visorGrad)" stroke="#1e3a5f" stroke-width="3"/>
-        <!-- Subtle Glass Reflection -->
         <path d="M92 80 Q180 68 268 80 Q255 102 180 96 Q105 102 92 80 Z" fill="#ffffff" opacity="0.07"/>
 
-        <!-- Glowing Cyan LED Eyes -->
-        <g id="eyesGroup" filter="url(#cyanGlow)">
-          <ellipse id="leftEye" cx="134" cy="142" rx="22" ry="27" fill="#00f0ff"/>
-          <ellipse id="rightEye" cx="226" cy="142" rx="22" ry="27" fill="#00f0ff"/>
-        </g>
+        <!-- Parallax Face Feature Container (Shifts smoothly toward Customer!) -->
+        <g id="faceParallaxGroup">
+          <!-- Expressive Glowing Eyebrows -->
+          <g filter="url(#cyanGlow)">
+            <path id="leftBrow" d="M 108 104 Q 134 94 158 104" fill="none" stroke="#00f0ff" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+            <path id="rightBrow" d="M 202 104 Q 226 94 252 104" fill="none" stroke="#00f0ff" stroke-width="4.5" stroke-linecap="round" opacity="0.85"/>
+          </g>
 
-        <!-- Glowing Cyan Animated Mouth / Voice Waveform -->
-        <g filter="url(#cyanGlow)">
-          <path id="robotMouth" d="M 156 196 Q 180 214 204 196" fill="none" stroke="#00f0ff" stroke-width="7" stroke-linecap="round"/>
+          <!-- Warm Cheek Blush Glow (Visible on happy / excited / wink) -->
+          <ellipse id="leftCheek" cx="104" cy="176" rx="16" ry="8" fill="#38bdf8" opacity="0.18"/>
+          <ellipse id="rightCheek" cx="256" cy="176" rx="16" ry="8" fill="#38bdf8" opacity="0.18"/>
+
+          <!-- Glowing Cyan Eyes + Customer-Tracking Pupils -->
+          <g id="eyesGroup" filter="url(#cyanGlow)">
+            <ellipse id="leftEye" cx="134" cy="144" rx="23" ry="28" fill="#00e5ff"/>
+            <ellipse id="rightEye" cx="226" cy="144" rx="23" ry="28" fill="#00e5ff"/>
+            <!-- Wink / Happy Arc Overlays -->
+            <path id="rightWinkArc" d="M 204 146 Q 226 126 248 146" fill="none" stroke="#00f0ff" stroke-width="7" stroke-linecap="round" style="display:none;"/>
+          </g>
+
+          <!-- Bright Specular Pupils that Lock Onto Customer Direction -->
+          <circle id="leftPupil" cx="138" cy="138" r="8.5" fill="#e0ffff" opacity="0.92"/>
+          <circle id="rightPupil" cx="230" cy="138" r="8.5" fill="#e0ffff" opacity="0.92"/>
+          <circle id="leftSparkle" cx="127" cy="150" r="3.5" fill="#ffffff" opacity="0.7"/>
+          <circle id="rightSparkle" cx="219" cy="150" r="3.5" fill="#ffffff" opacity="0.7"/>
+
+          <!-- Sleepy Zzz indicator -->
+          <text id="sleepZzz" x="252" y="102" fill="#7ef4ff" font-size="18" font-weight="800" style="display:none;">Zzz</text>
+
+          <!-- Lip-Synced Glowing Mouth -->
+          <g filter="url(#cyanGlow)">
+            <path id="robotMouth" d="M 154 198 Q 180 216 206 198" fill="none" stroke="#00f0ff" stroke-width="7" stroke-linecap="round"/>
+          </g>
         </g>
       </svg>
     </div>
 
-    <!-- Live Mode Status Strip (IDLE / LISTENING / THINKING / SPEAKING / MOVING) -->
+    <!-- Mode Strip -->
     <div class="mode-strip" id="modeStrip">
       <span class="mode-chip active" data-mode="IDLE">IDLE</span>
       <span class="mode-chip" data-mode="LISTENING">LISTENING</span>
@@ -504,50 +526,49 @@
       <span class="mode-chip" data-mode="MOVING">MOVING</span>
     </div>
 
-    <!-- Spoken Subtitle & Transcript Card -->
+    <!-- Live Gemini Conversation Subtitle Box -->
     <div class="speech-box">
-      <div id="heardText" class="speech-heard">සිංහලෙන්, දෙමළෙන් හෝ English වලින් කතා කරන්න...</div>
+      <div id="heardText" class="speech-heard">🎤 Gemini Live සූදානම් — සිංහලෙන්, දෙමළෙන් හෝ English වලින් කෙලින්ම කතා කරන්න!</div>
       <div id="replyText" class="speech-reply">ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.</div>
+    </div>
+
+    <div id="voiceHintBar" class="voice-hint-bar">
+      💡 කටහඬින් කියන්න: "මෙනු එක පෙන්නන්න" • "චිකන් කොත්තු 2ක් දාන්න" • "Table 2 එකට යන්න" • "නටන්න" • "නවතින්න"
     </div>
   </main>
 
-  <!-- Bottom Voice & Quick Interaction Dock -->
   <footer class="bottom-dock">
-    <div style="display:flex;align-items:center;gap:8px;">
-      <div class="vad-meter" title="Live Mic Level"><div id="vadFill" class="vad-fill"></div></div>
-    </div>
-
-    <button id="micOrbBtn" class="mic-orb" title="Tap to Speak / Stop">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+    <div class="vad-meter" title="Live Mic Sensitivity"><div id="vadFill" class="vad-fill"></div></div>
+    <button id="micOrbBtn" class="mic-orb" title="Hands-Free Active (Tap to Force Talk / Interrupt)">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
         <rect x="9" y="2" width="6" height="12" rx="3"/>
         <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" stroke-linecap="round"/>
       </svg>
     </button>
-
-    <form id="quickTextForm" style="display:flex;gap:6px;flex:1;max-width:360px;min-width:190px;">
-      <input id="quickTextInput" class="input-field" placeholder="Type in සිංහල / தமிழ் / English..." style="padding:8px 12px;font-size:0.84rem;" />
-      <button type="submit" class="btn btn-cyan" style="padding:8px 13px;">Send</button>
+    <form id="quickTextForm" style="display:flex;gap:6px;flex:1;max-width:350px;min-width:185px;">
+      <input id="quickTextInput" class="input-field" placeholder="Or type to Gemini Siri..." style="padding:7px 12px;font-size:0.83rem;" />
+      <button type="submit" class="btn btn-cyan" style="padding:7px 12px;">Send</button>
     </form>
   </footer>
 
-  <!-- Holographic Menu & Order Cart Drawer (Customer Self-Order + Voice Sync) -->
-  <section id="menuDrawer" class="menu-drawer" aria-label="Siridevi Hotel Menu">
+  <!-- 100% FULL-SCREEN Voice-Controlled Holographic Menu & Cart -->
+  <section id="menuDrawer" class="menu-drawer" aria-label="Siridevi Hotel Fullscreen Menu">
     <div class="holo-frame">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--border-subtle);gap:8px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <strong style="color:var(--cyan);letter-spacing:0.04em;font-size:0.95rem;">SIRIDEVI HOTEL MENU</strong>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong style="color:var(--cyan);font-size:0.96rem;">🍽️ SIRIDEVI HOTEL — FULLSCREEN MENU</strong>
           <div style="display:flex;gap:4px;">
             <button class="cat-btn active" data-uilang="si" onclick="setMenuLang('si')">සිංහල</button>
             <button class="cat-btn" data-uilang="ta" onclick="setMenuLang('ta')">தமிழ்</button>
             <button class="cat-btn" data-uilang="en" onclick="setMenuLang('en')">EN</button>
           </div>
+          <span id="menuVoiceStatus" class="status-pill" style="font-size:0.73rem;">🤖 Siri Listening — කෑම නම කටහඬින් කියන්න</span>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input id="menuSearch" class="input-field" placeholder="Search food..." style="width:145px;padding:5px 10px;font-size:0.78rem;" />
-          <button class="btn" style="padding:5px 11px;font-size:0.78rem;" onclick="toggleMenuDrawer(false)">✕ Face</button>
+          <input id="menuSearch" class="input-field" placeholder="Search..." style="width:125px;padding:5px 9px;font-size:0.78rem;" />
+          <button class="btn" style="padding:5px 11px;font-size:0.78rem;" onclick="toggleMenuDrawer(false)">🤖 Back to Face</button>
         </div>
       </div>
-
       <div id="categoryStrip" class="cat-strip"></div>
       <div id="foodGrid" class="food-grid"></div>
     </div>
@@ -563,8 +584,8 @@
           <span>TOTAL:</span>
           <span id="cartTotalLabel" style="color:var(--cyan);">LKR 0</span>
         </div>
-        <button id="confirmOrderBtn" class="btn btn-cyan" style="width:100%;padding:11px;" onclick="submitOrderToKitchen()">
-          ✅ CONFIRM ORDER
+        <button class="btn btn-cyan" style="width:100%;padding:11px;" onclick="submitOrderToKitchen()">
+          ✅ CONFIRM ORDER ("ඕඩර් එක දාන්න")
         </button>
       </div>
     </aside>
@@ -576,7 +597,18 @@
     let UI_LANG = 'si';
     let ACTIVE_CAT = 'All';
     let ROBOT_MODE = 'IDLE';
+    let ROBOT_EMOTION = 'happy';
+    let SPEAKER_VOLUME = 1.0;
 
+    // Eye-Tracking state (-1..+1 normalized customer coordinates)
+    let targetGazeX = 0, targetGazeY = 0;
+    let gazeX = 0, gazeY = 0;
+    let lastCustomerSeenTs = 0;
+    let lastProactiveGreetTs = 0;
+    let faceDetector = ('FaceDetector' in window) ? new FaceDetector({ fastMode: true, maxDetectedFaces: 3 }) : null;
+    let prevTrackFrame = null;
+
+    // Audio & Continuous Gemini Live VAD state
     let audioCtx = null;
     let micStream = null;
     let camStream = null;
@@ -588,22 +620,48 @@
     let autoListenEnabled = true;
     let isRecording = false;
     let isBusySpeakingOrThinking = false;
+    let ambientNoiseFloor = 0.015;
     let speechStartTs = 0;
     let lastLoudTs = 0;
     let currentAudioEl = null;
 
     const LANG_LABELS = {
-      si: '🇱🇰 සිංහල (Sameera Male)',
-      ta: '🇱🇰 தமிழ் (Kumar Male)',
-      en: '🌐 English (Guy Male)'
+      si: '🇱🇰 සිංහල (Sameera)',
+      ta: '🇱🇰 தமிழ் (Kumar)',
+      en: '🌐 English (Guy)'
     };
+
+    const EMOTION_LABELS = {
+      happy: '😊 Happy',
+      curious: '🧐 Curious',
+      excited: '🤩 Excited',
+      wink: '😉 Wink',
+      dancing: '🕺 Dancing',
+      thinking: '🤔 Thinking',
+      sleepy: '😴 Sleepy',
+      alert: '⚡ Alert',
+      talking: '🗣️ Talking'
+    };
+
+    const VOICE_HINTS = [
+      '💡 "මෙනු එක" කියන්න → Full Screen Menu එක වැටෙනවා!',
+      '💡 කටහඬින් කියන්න: "මට චිකන් කොත්තු 2යි කිරි තේ 1යි දාන්න" • "ඕඩර් එක දාන්න"',
+      '💡 කටහඬින් කියන්න: "Table 2 එකට යන්න" • "කුස්සියට යන්න" • "ඉස්සරහට යන්න" • "නවතින්න"',
+      '💡 Gemini එක්ක කතා කරන්න: "අද හොඳම කෑම මොකක්ද?" • "මං දිහා බලන්න" • "නටන්න"',
+      '💡 தமிழில் பேசுங்கள்: "மெனு காட்டுங்கள்" • "இரண்டு முட்டை சமோசா கொடுங்கள்" • "நில்"'
+    ];
+    let hintIdx = 0;
+    setInterval(() => {
+      hintIdx = (hintIdx + 1) % VOICE_HINTS.length;
+      document.getElementById('voiceHintBar').textContent = VOICE_HINTS[hintIdx];
+    }, 5200);
 
     function showToast(msg) {
       const el = document.getElementById('toastBanner');
       el.textContent = msg;
       el.style.display = 'block';
       clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3600);
+      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3400);
     }
 
     function setRobotMode(mode) {
@@ -614,28 +672,37 @@
       const wrap = document.getElementById('robotHeadWrap');
       wrap.classList.toggle('speaking', mode === 'SPEAKING');
       wrap.classList.toggle('listening', mode === 'LISTENING');
+      const mvs = document.getElementById('menuVoiceStatus');
+      if (mvs) {
+        if (mode === 'THINKING') mvs.textContent = '🧠 Gemini සිතමින්...';
+        else if (mode === 'SPEAKING') mvs.textContent = '🔊 Siri කතා කරයි...';
+        else mvs.textContent = '🎤 Siri අසා සිටියි — කෑම නම කියන්න';
+      }
+    }
+
+    function setRobotEmotion(emo) {
+      ROBOT_EMOTION = emo || 'happy';
+      document.getElementById('emotionBadge').textContent = EMOTION_LABELS[ROBOT_EMOTION] || '😊 Happy';
     }
 
     function toggleMenuDrawer(force) {
       const dr = document.getElementById('menuDrawer');
       const next = typeof force === 'boolean' ? force : !dr.classList.contains('open');
       dr.classList.toggle('open', next);
+      if (next && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      }
     }
     document.getElementById('toggleMenuBtn').addEventListener('click', () => toggleMenuDrawer());
 
     document.getElementById('fullscreenBtn').addEventListener('click', () => {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
-      }
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
     });
 
     function setMenuLang(lang) {
       UI_LANG = lang;
-      document.querySelectorAll('[data-uilang]').forEach(b => {
-        b.classList.toggle('active', b.dataset.uilang === lang);
-      });
+      document.querySelectorAll('[data-uilang]').forEach(b => b.classList.toggle('active', b.dataset.uilang === lang));
       renderMenuGrid();
       renderCart();
     }
@@ -654,15 +721,12 @@
         renderCategories();
         renderMenuGrid();
         renderCart();
-      } catch (e) {
-        console.error('Bootstrap error:', e);
-      }
+      } catch (e) {}
     }
 
     function renderCategories() {
       const cats = ['All', ...new Set(MENU_ITEMS.map(m => m.category || 'Other'))];
-      const strip = document.getElementById('categoryStrip');
-      strip.innerHTML = cats.map(c =>
+      document.getElementById('categoryStrip').innerHTML = cats.map(c =>
         `<button class="cat-btn ${c === ACTIVE_CAT ? 'active' : ''}" onclick="selectCategory('${c.replace(/'/g, "\\'")}')">${c}</button>`
       ).join('');
     }
@@ -683,8 +747,7 @@
                (item.name_ta || '').toLowerCase().includes(q);
       });
 
-      const grid = document.getElementById('foodGrid');
-      grid.innerHTML = filtered.map(item => `
+      document.getElementById('foodGrid').innerHTML = filtered.map(item => `
         <article class="food-card">
           <div class="food-img-wrap">
             <img src="${item.photo}" alt="${item.name}" loading="lazy" />
@@ -692,17 +755,16 @@
           </div>
           <div class="food-body">
             <div>
-              <div class="food-title">${getLocalizedTitle(item)}</div>
-              <div class="food-sub">${UI_LANG === 'en' ? (item.name_si || '') : item.name}</div>
+              <div style="font-size:0.86rem;font-weight:700;line-height:1.25;">${getLocalizedTitle(item)}</div>
+              <div style="font-size:0.72rem;color:var(--text-muted);">${UI_LANG === 'en' ? (item.name_si || '') : item.name}</div>
             </div>
-            <button class="btn btn-cyan" style="width:100%;padding:6px 8px;font-size:0.76rem;" onclick="addToCart('${item.id}', 1)">
-              + ADD TO ORDER
+            <button class="btn btn-cyan" style="width:100%;padding:6px 8px;font-size:0.75rem;" onclick="addToCart('${item.id}', 1)">
+              + ADD
             </button>
           </div>
         </article>
       `).join('');
     }
-
     document.getElementById('menuSearch').addEventListener('input', renderMenuGrid);
 
     function addToCart(itemId, qty = 1) {
@@ -711,18 +773,9 @@
       const existing = CART.find(c => c.id === itemId);
       if (existing) {
         existing.qty += qty;
-        if (existing.qty <= 0) {
-          CART = CART.filter(c => c.id !== itemId);
-        }
+        if (existing.qty <= 0) CART = CART.filter(c => c.id !== itemId);
       } else if (qty > 0) {
-        CART.push({
-          id: item.id,
-          name: item.name,
-          name_si: item.name_si,
-          name_ta: item.name_ta,
-          price: item.price,
-          qty: qty
-        });
+        CART.push({ id: item.id, name: item.name, name_si: item.name_si, name_ta: item.name_ta, price: item.price, qty });
       }
       renderCart();
     }
@@ -733,14 +786,13 @@
     }
 
     function renderCart() {
-      const totalCount = CART.reduce((s, i) => s + i.qty, 0);
-      const totalPrice = CART.reduce((s, i) => s + (i.price * i.qty), 0);
-      document.getElementById('cartCountBadge').textContent = totalCount;
-      document.getElementById('cartTotalLabel').textContent = `LKR ${totalPrice}`;
-
+      const count = CART.reduce((s, i) => s + i.qty, 0);
+      const total = CART.reduce((s, i) => s + i.price * i.qty, 0);
+      document.getElementById('cartCountBadge').textContent = count;
+      document.getElementById('cartTotalLabel').textContent = `LKR ${total}`;
       const list = document.getElementById('cartList');
       if (!CART.length) {
-        list.innerHTML = `<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:18px 6px;">Cart is empty. Speak or tap items to add!</div>`;
+        list.innerHTML = `<div style="color:var(--text-muted);font-size:0.8rem;text-align:center;padding:16px 6px;">Voice-order in Sinhala, Tamil, or English!</div>`;
         return;
       }
       list.innerHTML = CART.map(c => `
@@ -751,7 +803,7 @@
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <button class="qty-btn" onclick="addToCart('${c.id}', -1)">−</button>
-            <strong style="min-width:16px;text-align:center;">${c.qty}</strong>
+            <strong>${c.qty}</strong>
             <button class="qty-btn" onclick="addToCart('${c.id}', 1)">+</button>
           </div>
         </div>
@@ -759,10 +811,7 @@
     }
 
     async function submitOrderToKitchen() {
-      if (!CART.length) {
-        showToast('කරුණාකර පළමුව කෑම තෝරන්න / Add items first!');
-        return;
-      }
+      if (!CART.length) return;
       const table = document.getElementById('tableSelect').value;
       try {
         const res = await fetch('/api/orders', {
@@ -775,29 +824,114 @@
           CART = [];
           renderCart();
           toggleMenuDrawer(false);
+          setRobotEmotion('excited');
           showToast(`✅ ${data.order.id} sent to Kitchen!`);
-          if (data.spoken) {
-            document.getElementById('replyText').textContent = data.spoken;
-          }
-          if (data.audio_b64) {
-            await playRobotVoiceBase64(data.audio_b64);
-          }
+          if (data.spoken) document.getElementById('replyText').textContent = data.spoken;
+          if (data.audio_b64) await playRobotVoiceBase64(data.audio_b64);
         }
-      } catch (e) {
-        showToast('Order error — check Wi-Fi connection');
-      }
+      } catch (e) {}
     }
 
     // -----------------------------------------------------------------------
-    // CAMERA CAPTURE & STREAMING TO RASPBERRY PI / ADMIN
+    // REAL-TIME CUSTOMER FACE & MOTION EYE-TRACKING (FRONT CAMERA)
     // -----------------------------------------------------------------------
+    function startCustomerEyeTracking() {
+      const video = document.getElementById('camVideo');
+      const tCanvas = document.getElementById('trackCanvas');
+      const tCtx = tCanvas.getContext('2d', { willReadFrequently: true });
+      const dot = document.getElementById('trackDot');
+
+      setInterval(async () => {
+        if (!camStream || !video.videoWidth) return;
+        let detected = false;
+        let normX = 0, normY = 0;
+
+        // 1. Hardware FaceDetector API (Android Chrome MLKit)
+        if (faceDetector) {
+          try {
+            const faces = await faceDetector.detect(video);
+            if (faces && faces.length > 0) {
+              // Pick closest/largest customer face
+              faces.sort((a, b) => (b.boundingBox.width * b.boundingBox.height) - (a.boundingBox.width * a.boundingBox.height));
+              const bb = faces[0].boundingBox;
+              const cx = (bb.x + bb.width * 0.5) / video.videoWidth;
+              const cy = (bb.y + bb.height * 0.5) / video.videoHeight;
+              // Mirror X so when customer moves to their left, robot eyes turn to that exact side!
+              normX = (0.5 - cx) * 2.2;
+              normY = (cy - 0.48) * 2.0;
+              detected = true;
+            }
+          } catch (e) {
+            faceDetector = null; // Fallback to motion+skin tracker if unsupported
+          }
+        }
+
+        // 2. Universal Motion + Skin-Chroma Centroid Fallback (96x72 fast scan)
+        if (!detected) {
+          tCtx.drawImage(video, 0, 0, 96, 72);
+          const frame = tCtx.getImageData(0, 0, 96, 72).data;
+          if (prevTrackFrame) {
+            let sumX = 0, sumY = 0, weightSum = 0;
+            for (let y = 6; y < 66; y += 2) {
+              for (let x = 6; x < 90; x += 2) {
+                const i = (y * 96 + x) * 4;
+                const r = frame[i], g = frame[i + 1], b = frame[i + 2];
+                const diff = Math.abs(r - prevTrackFrame[i]) + Math.abs(g - prevTrackFrame[i + 1]) + Math.abs(b - prevTrackFrame[i + 2]);
+                if (diff > 48) {
+                  // Boost weight if warm human skin tone
+                  const isSkin = (r > 75 && g > 40 && b > 25 && r > g && r > b && (r - b) > 18);
+                  const w = isSkin ? diff * 2.4 : diff;
+                  sumX += x * w;
+                  sumY += y * w;
+                  weightSum += w;
+                }
+              }
+            }
+            if (weightSum > 4200) {
+              const cx = (sumX / weightSum) / 96;
+              const cy = (sumY / weightSum) / 72;
+              normX = (0.5 - cx) * 2.2;
+              normY = (cy - 0.48) * 2.0;
+              detected = true;
+            }
+          }
+          prevTrackFrame = new Uint8ClampedArray(frame);
+        }
+
+        if (detected) {
+          targetGazeX = Math.max(-1, Math.min(1, normX));
+          targetGazeY = Math.max(-1, Math.min(1, normY));
+          dot.style.opacity = '1';
+          dot.style.left = `${50 + targetGazeX * 40}%`;
+          dot.style.top = `${50 + targetGazeY * 38}%`;
+
+          const now = Date.now();
+          const wasIdleLong = (now - lastCustomerSeenTs) > 28000;
+          lastCustomerSeenTs = now;
+
+          // Proactive reaction when a new customer walks up to the robot!
+          if (wasIdleLong && (now - lastProactiveGreetTs) > 45000 && !isBusySpeakingOrThinking && !isRecording) {
+            lastProactiveGreetTs = now;
+            setRobotEmotion('excited');
+          }
+        } else {
+          dot.style.opacity = '0';
+          // Gentle curious idle micro-saccades if nobody seen for 3.5s
+          if (Date.now() - lastCustomerSeenTs > 3500) {
+            const t = performance.now() / 1800;
+            targetGazeX = Math.sin(t) * 0.32;
+            targetGazeY = Math.cos(t * 0.7) * 0.14;
+          }
+        }
+      }, 95);
+    }
+
     function captureCameraBlob() {
       return new Promise(resolve => {
         const video = document.getElementById('camVideo');
         if (!camStream || !video.videoWidth) return resolve(null);
         const canvas = document.getElementById('camCanvas');
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
         canvas.toBlob(blob => resolve(blob), 'image/jpeg', 0.68);
       });
     }
@@ -806,14 +940,183 @@
       setInterval(async () => {
         if (!camStream) return;
         const blob = await captureCameraBlob();
-        if (blob) {
-          fetch('/api/camera/frame', { method: 'POST', body: blob }).catch(() => {});
-        }
-      }, 1100);
+        if (blob) fetch('/api/camera/frame', { method: 'POST', body: blob }).catch(() => {});
+      }, 1150);
     }
 
     // -----------------------------------------------------------------------
-    // MALE ROBOT VOICE PLAYBACK + 60FPS MOUTH ANIMATION
+    // 60FPS LIFELIKE FACE RENDERER (EYE-TRACKING + 8 EMOTIONS + LIP-SYNC)
+    // -----------------------------------------------------------------------
+    function startFaceAnimation() {
+      const wrap = document.getElementById('robotHeadWrap');
+      const parallax = document.getElementById('faceParallaxGroup');
+      const leftEye = document.getElementById('leftEye');
+      const rightEye = document.getElementById('rightEye');
+      const rightWinkArc = document.getElementById('rightWinkArc');
+      const leftPupil = document.getElementById('leftPupil');
+      const rightPupil = document.getElementById('rightPupil');
+      const leftSparkle = document.getElementById('leftSparkle');
+      const rightSparkle = document.getElementById('rightSparkle');
+      const leftBrow = document.getElementById('leftBrow');
+      const rightBrow = document.getElementById('rightBrow');
+      const leftCheek = document.getElementById('leftCheek');
+      const rightCheek = document.getElementById('rightCheek');
+      const leftEar = document.getElementById('leftEar');
+      const rightEar = document.getElementById('rightEar');
+      const sleepZzz = document.getElementById('sleepZzz');
+      const mouth = document.getElementById('robotMouth');
+      const auraStop = document.getElementById('auraStop');
+
+      const freqBuf = new Uint8Array(64);
+      let nextBlink = performance.now() + 2400;
+      let blinkEnd = 0;
+
+      function tick(now) {
+        // Smooth spring gaze interpolation toward customer
+        gazeX += (targetGazeX - gazeX) * 0.16;
+        gazeY += (targetGazeY - gazeY) * 0.16;
+
+        // Subtle 3D head tilt toward customer (or dance wiggle!)
+        if (ROBOT_EMOTION === 'dancing') {
+          const rock = Math.sin(now / 135) * 8;
+          const bounce = Math.abs(Math.cos(now / 135)) * -8;
+          wrap.style.transform = `translateY(${bounce}px) rotate(${rock}deg)`;
+          auraStop.setAttribute('stop-color', (Math.floor(now / 260) % 2 === 0) ? '#00e5ff' : '#10b981');
+        } else {
+          wrap.style.transform = `translate(${gazeX * 7}px, ${gazeY * 4}px) rotate(${gazeX * 3.8}deg)`;
+          auraStop.setAttribute('stop-color', ROBOT_EMOTION === 'alert' ? '#f59e0b' : '#00e5ff');
+        }
+
+        // Inner visor parallax shift
+        parallax.setAttribute('transform', `translate(${gazeX * 12}, ${gazeY * 8})`);
+
+        // Eye positions + pupil tracking (pupils move further than eyeballs for realistic depth!)
+        const eyeOffX = gazeX * 13;
+        const eyeOffY = gazeY * 9;
+        const pupOffX = gazeX * 20;
+        const pupOffY = gazeY * 13;
+
+        leftEye.setAttribute('cx', 134 + eyeOffX);
+        leftEye.setAttribute('cy', 144 + eyeOffY);
+        rightEye.setAttribute('cx', 226 + eyeOffX);
+        rightEye.setAttribute('cy', 144 + eyeOffY);
+
+        leftPupil.setAttribute('cx', 137 + pupOffX);
+        leftPupil.setAttribute('cy', 139 + pupOffY);
+        rightPupil.setAttribute('cx', 229 + pupOffX);
+        rightPupil.setAttribute('cy', 139 + pupOffY);
+
+        leftSparkle.setAttribute('cx', 127 + eyeOffX);
+        leftSparkle.setAttribute('cy', 151 + eyeOffY);
+        rightSparkle.setAttribute('cx', 219 + eyeOffX);
+        rightSparkle.setAttribute('cy', 151 + eyeOffY);
+
+        // Natural blinking
+        if (now > nextBlink) {
+          blinkEnd = now + 135;
+          nextBlink = now + 2300 + Math.random() * 2700;
+        }
+        const isBlinking = now < blinkEnd;
+
+        // Expression-specific Eyebrows, Eye shapes, Wink & Cheeks
+        let baseRy = 28, baseRx = 23;
+        let showWink = false;
+        sleepZzz.style.display = (ROBOT_EMOTION === 'sleepy') ? 'block' : 'none';
+
+        if (ROBOT_EMOTION === 'excited') {
+          baseRy = 32; baseRx = 25;
+          leftBrow.setAttribute('d', `M ${106 + eyeOffX} ${95 + eyeOffY} Q ${134 + eyeOffX} ${80 + eyeOffY} ${160 + eyeOffX} ${95 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${200 + eyeOffX} ${95 + eyeOffY} Q ${226 + eyeOffX} ${80 + eyeOffY} ${254 + eyeOffX} ${95 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0.36'); rightCheek.setAttribute('opacity', '0.36');
+        } else if (ROBOT_EMOTION === 'curious' || ROBOT_MODE === 'LISTENING') {
+          baseRy = 29;
+          leftBrow.setAttribute('d', `M ${106 + eyeOffX} ${96 + eyeOffY} Q ${134 + eyeOffX} ${83 + eyeOffY} ${160 + eyeOffX} ${98 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${202 + eyeOffX} ${105 + eyeOffY} Q ${226 + eyeOffX} ${98 + eyeOffY} ${252 + eyeOffX} ${105 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0.2'); rightCheek.setAttribute('opacity', '0.2');
+        } else if (ROBOT_EMOTION === 'thinking' || ROBOT_MODE === 'THINKING') {
+          baseRy = 21;
+          leftBrow.setAttribute('d', `M ${108 + eyeOffX} ${108 + eyeOffY} L ${158 + eyeOffX} ${104 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${202 + eyeOffX} ${96 + eyeOffY} Q ${226 + eyeOffX} ${84 + eyeOffY} ${252 + eyeOffX} ${98 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0.08'); rightCheek.setAttribute('opacity', '0.08');
+        } else if (ROBOT_EMOTION === 'wink') {
+          showWink = true;
+          leftBrow.setAttribute('d', `M ${108 + eyeOffX} ${98 + eyeOffY} Q ${134 + eyeOffX} ${86 + eyeOffY} ${158 + eyeOffX} ${98 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${202 + eyeOffX} ${104 + eyeOffY} Q ${226 + eyeOffX} ${95 + eyeOffY} ${252 + eyeOffX} ${104 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0.34'); rightCheek.setAttribute('opacity', '0.34');
+        } else if (ROBOT_EMOTION === 'sleepy') {
+          baseRy = 6;
+          leftBrow.setAttribute('d', `M 108 114 Q 134 118 158 114`);
+          rightBrow.setAttribute('d', `M 202 114 Q 226 118 252 114`);
+          leftCheek.setAttribute('opacity', '0.1'); rightCheek.setAttribute('opacity', '0.1');
+        } else if (ROBOT_EMOTION === 'alert') {
+          baseRy = 25;
+          leftBrow.setAttribute('d', `M ${108 + eyeOffX} ${96 + eyeOffY} L ${158 + eyeOffX} ${108 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${202 + eyeOffX} ${108 + eyeOffY} L ${252 + eyeOffX} ${96 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0'); rightCheek.setAttribute('opacity', '0');
+        } else {
+          // Happy / Default
+          leftBrow.setAttribute('d', `M ${108 + eyeOffX} ${103 + eyeOffY} Q ${134 + eyeOffX} ${92 + eyeOffY} ${158 + eyeOffX} ${103 + eyeOffY}`);
+          rightBrow.setAttribute('d', `M ${202 + eyeOffX} ${103 + eyeOffY} Q ${226 + eyeOffX} ${92 + eyeOffY} ${252 + eyeOffX} ${103 + eyeOffY}`);
+          leftCheek.setAttribute('opacity', '0.22'); rightCheek.setAttribute('opacity', '0.22');
+        }
+
+        const finalRy = isBlinking ? 2.5 : baseRy;
+        leftEye.setAttribute('rx', baseRx);
+        leftEye.setAttribute('ry', finalRy);
+        leftPupil.style.display = (isBlinking || ROBOT_EMOTION === 'sleepy') ? 'none' : 'block';
+        leftSparkle.style.display = (isBlinking || ROBOT_EMOTION === 'sleepy') ? 'none' : 'block';
+
+        if (showWink && !isBlinking) {
+          rightEye.style.display = 'none';
+          rightPupil.style.display = 'none';
+          rightSparkle.style.display = 'none';
+          rightWinkArc.style.display = 'block';
+          rightWinkArc.setAttribute('d', `M ${204 + eyeOffX} ${148 + eyeOffY} Q ${226 + eyeOffX} ${126 + eyeOffY} ${248 + eyeOffX} ${148 + eyeOffY}`);
+        } else {
+          rightEye.style.display = 'block';
+          rightWinkArc.style.display = 'none';
+          rightEye.setAttribute('rx', baseRx);
+          rightEye.setAttribute('ry', finalRy);
+          rightPupil.style.display = (isBlinking || ROBOT_EMOTION === 'sleepy') ? 'none' : 'block';
+          rightSparkle.style.display = (isBlinking || ROBOT_EMOTION === 'sleepy') ? 'none' : 'block';
+        }
+
+        // Ear pod pulse when listening or speaking
+        const earColor = isRecording ? '#34d399' : (ROBOT_MODE === 'SPEAKING' ? '#00f0ff' : '#0284c7');
+        leftEar.setAttribute('stroke', earColor);
+        rightEar.setAttribute('stroke', earColor);
+
+        // Lip-Sync Mouth Curve
+        if (ROBOT_MODE === 'SPEAKING' && speakerAnalyser) {
+          speakerAnalyser.getByteFrequencyData(freqBuf);
+          let avg = 0;
+          for (let i = 2; i < 24; i++) avg += freqBuf[i];
+          avg /= 22;
+          const openAmt = 9 + Math.min(36, (avg / 255) * 48);
+          mouth.setAttribute('d', `M 149 196 Q 180 ${196 + openAmt} 211 196 Q 180 ${196 - openAmt * 0.35} 149 196`);
+          mouth.setAttribute('fill', 'rgba(0, 240, 255, 0.26)');
+        } else if (ROBOT_MODE === 'THINKING') {
+          const w = Math.sin(now / 150) * 6;
+          mouth.setAttribute('d', `M 158 ${200 + w} Q 180 ${200 - w} 202 ${200 + w}`);
+          mouth.setAttribute('fill', 'none');
+        } else if (ROBOT_EMOTION === 'excited' || ROBOT_EMOTION === 'dancing') {
+          mouth.setAttribute('d', 'M 148 194 Q 180 226 212 194 Z');
+          mouth.setAttribute('fill', 'rgba(0, 240, 255, 0.22)');
+        } else if (ROBOT_EMOTION === 'sleepy') {
+          mouth.setAttribute('d', 'M 168 204 Q 180 208 192 204');
+          mouth.setAttribute('fill', 'none');
+        } else {
+          mouth.setAttribute('d', 'M 153 196 Q 180 217 207 196');
+          mouth.setAttribute('fill', 'none');
+        }
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    // -----------------------------------------------------------------------
+    // MALE ROBOT VOICE PLAYBACK + ZERO-TOUCH UI ACTION EXECUTOR
     // -----------------------------------------------------------------------
     async function playRobotVoiceBase64(b64) {
       if (!b64) return;
@@ -826,6 +1129,7 @@
 
       return new Promise(resolve => {
         const audio = new Audio('data:audio/mp3;base64,' + b64);
+        audio.volume = SPEAKER_VOLUME;
         currentAudioEl = audio;
 
         if (audioCtx) {
@@ -844,7 +1148,7 @@
             isBusySpeakingOrThinking = false;
             setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
             resolve();
-          }, 420);
+          }, 380);
         };
 
         audio.onended = finish;
@@ -853,19 +1157,74 @@
       });
     }
 
+    function executeVoiceUiActions(data) {
+      const actions = [...(data.ui_actions || [])];
+      const tr = (data.transcript || '').toLowerCase();
+      // Guaranteed Fullscreen Menu trigger whenever customer says "මෙනු එක" / "menu" / "மெனு"
+      if (/(වහන්න|close|hide|එපා|මූණ|face|மூடு)/i.test(tr) && /(menu|මෙනු|මෙනූ|மெனு|මූණ|face)/i.test(tr)) {
+        if (!actions.includes('close_menu')) actions.push('close_menu');
+      } else if (/(menu|මෙනු|මෙනූ|කෑම ලැයිස්තුව|மெனு)/i.test(tr) && !actions.includes('close_menu')) {
+        if (!actions.includes('open_menu')) actions.push('open_menu');
+      }
+
+      if (data.set_table) {
+        const sel = document.getElementById('tableSelect');
+        for (const opt of sel.options) {
+          if (opt.value.toLowerCase() === data.set_table.toLowerCase()) sel.value = opt.value;
+        }
+        showToast(`🪑 Active Table: ${data.set_table}`);
+      }
+      if (data.menu_category) {
+        ACTIVE_CAT = data.menu_category;
+        renderCategories();
+        renderMenuGrid();
+      }
+      actions.forEach(act => {
+        if (act === 'open_menu') {
+          toggleMenuDrawer(true);
+          showToast('🍽️ Full Screen Menu');
+        }
+        else if (act === 'close_menu') toggleMenuDrawer(false);
+        else if (act === 'scroll_down') document.getElementById('foodGrid').scrollBy({ top: 320, behavior: 'smooth' });
+        else if (act === 'scroll_up') document.getElementById('foodGrid').scrollBy({ top: -320, behavior: 'smooth' });
+        else if (act === 'clear_cart') clearCart();
+        else if (act === 'volume_up') { SPEAKER_VOLUME = Math.min(1.0, SPEAKER_VOLUME + 0.25); showToast(`🔊 Volume: ${Math.round(SPEAKER_VOLUME*100)}%`); }
+        else if (act === 'volume_down') { SPEAKER_VOLUME = Math.max(0.2, SPEAKER_VOLUME - 0.25); showToast(`🔉 Volume: ${Math.round(SPEAKER_VOLUME*100)}%`); }
+        else if (act === 'sleep_mode') setRobotEmotion('sleepy');
+        else if (act === 'wake_mode') setRobotEmotion('happy');
+      });
+
+      const mvs = document.getElementById('menuVoiceStatus');
+      if (mvs && data.reply) {
+        mvs.textContent = `🤖 ${data.reply}`;
+      }
+
+      if (data.teaching_station) {
+        document.getElementById('subStatusText').textContent = `🧭 Voice Path Learning: ${data.teaching_station}`;
+      } else {
+        document.getElementById('subStatusText').textContent = 'Gemini Live Voice • Eye-Tracking ON';
+      }
+    }
+
     // -----------------------------------------------------------------------
-    // HANDS-FREE LIVE VOICE ACTIVITY DETECTION (VAD) + MULTIMODAL AI SEND
+    // CONTINUOUS GEMINI LIVE VOICE ACTIVITY DETECTION (AUTO-CALIBRATING)
     // -----------------------------------------------------------------------
     function getSupportedAudioMime() {
-      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-      for (const c of candidates) {
+      for (const c of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']) {
         if (window.MediaRecorder && MediaRecorder.isTypeSupported(c)) return c;
       }
       return '';
     }
 
     function startVoiceRecording() {
-      if (!micStream || isRecording || isBusySpeakingOrThinking) return;
+      if (!micStream || isRecording) return;
+      // Barge-In: if user manually taps mic while robot is speaking, interrupt robot speech!
+      if (currentAudioEl && !currentAudioEl.paused) {
+        try { currentAudioEl.pause(); } catch (e) {}
+        isBusySpeakingOrThinking = false;
+      }
+      if (isBusySpeakingOrThinking) return;
+
       recordedChunks = [];
       const mime = getSupportedAudioMime();
       try {
@@ -882,12 +1241,12 @@
         isRecording = false;
         document.getElementById('micOrbBtn').classList.remove('recording');
         const durationMs = Date.now() - speechStartTs;
-        if (!recordedChunks.length || durationMs < 380) {
+        if (!recordedChunks.length || durationMs < 360) {
           setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
           return;
         }
         const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
-        await sendMultimodalTurn({ audioBlob: blob });
+        await sendGeminiVoiceTurn({ audioBlob: blob });
       };
 
       speechStartTs = Date.now();
@@ -896,6 +1255,7 @@
       mediaRecorder.start();
       document.getElementById('micOrbBtn').classList.add('recording');
       setRobotMode('LISTENING');
+      setRobotEmotion('curious');
     }
 
     function stopVoiceRecording() {
@@ -904,10 +1264,11 @@
       }
     }
 
-    async function sendMultimodalTurn({ audioBlob = null, text = '' }) {
+    async function sendGeminiVoiceTurn({ audioBlob = null, text = '' }) {
       isBusySpeakingOrThinking = true;
       setRobotMode('THINKING');
-      document.getElementById('heardText').textContent = text ? `You: ${text}` : '🧠 AI අසා සිටියා — සිතමින්...';
+      setRobotEmotion('thinking');
+      document.getElementById('heardText').textContent = text ? `You: ${text}` : '🧠 Gemini සිතමින්...';
 
       const fd = new FormData();
       if (audioBlob) fd.append('audio', audioBlob, 'voice.webm');
@@ -915,6 +1276,7 @@
       const frameBlob = await captureCameraBlob();
       if (frameBlob) fd.append('frame', frameBlob, 'cam.jpg');
       fd.append('table', document.getElementById('tableSelect').value);
+      fd.append('surface', 'customer_head');
       fd.append('cart', JSON.stringify(CART));
 
       try {
@@ -924,7 +1286,8 @@
         if (data.ignore) {
           isBusySpeakingOrThinking = false;
           setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-          document.getElementById('heardText').textContent = 'Listening...';
+          if (!data.sleeping) setRobotEmotion('happy');
+          document.getElementById('heardText').textContent = data.sleeping ? '😴 Standby — Say "හෙලෝ සිරි" to wake' : '🎤 Listening...';
           return;
         }
 
@@ -932,29 +1295,22 @@
           document.getElementById('detectedLangBadge').textContent = LANG_LABELS[data.lang] || LANG_LABELS.si;
           setMenuLang(data.lang);
         }
-        if (data.transcript) {
-          document.getElementById('heardText').textContent = `“${data.transcript}”`;
-        }
-        if (data.reply) {
-          document.getElementById('replyText').textContent = data.reply;
-        }
+        if (data.emotion) setRobotEmotion(data.emotion);
+        if (data.transcript) document.getElementById('heardText').textContent = `“${data.transcript}”`;
+        if (data.reply) document.getElementById('replyText').textContent = data.reply;
 
-        // Apply AI cart additions / removals
+        executeVoiceUiActions(data);
+
         if (Array.isArray(data.cart_add) && data.cart_add.length) {
           data.cart_add.forEach(entry => addToCart(entry.id, Number(entry.qty || 1)));
-          showToast('🛒 Added to your order!');
+          showToast('🛒 Order updated by voice!');
         }
         if (Array.isArray(data.cart_remove) && data.cart_remove.length) {
           data.cart_remove.forEach(id => { CART = CART.filter(c => c.id !== id); });
           renderCart();
         }
-        if (data.show_menu) {
-          if (data.menu_category && data.menu_category !== 'All') {
-            ACTIVE_CAT = data.menu_category;
-            renderCategories();
-            renderMenuGrid();
-          }
-          toggleMenuDrawer(true);
+        if (data.effects && data.effects.menu_updated) {
+          await loadBootstrap();
         }
 
         if (data.audio_b64) {
@@ -968,14 +1324,12 @@
           await submitOrderToKitchen();
         }
       } catch (err) {
-        console.error(err);
         isBusySpeakingOrThinking = false;
         setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-        document.getElementById('heardText').textContent = 'Connection retry...';
       }
     }
 
-    function startLiveVadLoop() {
+    function startAdaptiveVadLoop() {
       const buf = new Uint8Array(128);
       setInterval(() => {
         if (!micAnalyser) return;
@@ -986,115 +1340,92 @@
           sumSq += v * v;
         }
         const rms = Math.sqrt(sumSq / buf.length);
-        const pct = Math.min(100, Math.round(rms * 420));
-        document.getElementById('vadFill').style.width = Math.max(4, pct) + '%';
+        document.getElementById('vadFill').style.width = Math.max(4, Math.min(100, Math.round(rms * 420))) + '%';
 
         if (!autoListenEnabled || isBusySpeakingOrThinking) return;
 
-        const SPEECH_THRESHOLD = 0.042;
+        if (!isRecording && rms < ambientNoiseFloor * 2.2) {
+          ambientNoiseFloor = ambientNoiseFloor * 0.96 + rms * 0.04;
+        }
+        const dynamicThreshold = Math.max(0.036, Math.min(0.11, ambientNoiseFloor * 2.6 + 0.018));
+
         const now = Date.now();
-        if (rms > SPEECH_THRESHOLD) {
+        if (rms > dynamicThreshold) {
           lastLoudTs = now;
-          if (!isRecording) {
-            startVoiceRecording();
-          }
+          if (!isRecording) startVoiceRecording();
         } else if (isRecording) {
-          if (now - lastLoudTs > 1150 || now - speechStartTs > 11000) {
+          if (now - lastLoudTs > 1050 || now - speechStartTs > 11500) {
             stopVoiceRecording();
           }
         }
-      }, 65);
+      }, 60);
     }
 
-    // -----------------------------------------------------------------------
-    // 60FPS ROBOT FACE BLINKING + VOICE-REACTIVE CYAN MOUTH ANIMATION
-    // -----------------------------------------------------------------------
-    function startFaceAnimation() {
-      const mouth = document.getElementById('robotMouth');
-      const leftEye = document.getElementById('leftEye');
-      const rightEye = document.getElementById('rightEye');
-      const freqBuf = new Uint8Array(64);
-      let nextBlink = performance.now() + 2600;
-      let blinkEnd = 0;
-
-      function tick(now) {
-        // Natural eye blinking
-        if (now > nextBlink) {
-          blinkEnd = now + 140;
-          nextBlink = now + 2400 + Math.random() * 2800;
-        }
-        const ry = now < blinkEnd ? 3 : (ROBOT_MODE === 'THINKING' ? 18 : 27);
-        leftEye.setAttribute('ry', ry);
-        rightEye.setAttribute('ry', ry);
-
-        // Mouth reactive curve
-        if (ROBOT_MODE === 'SPEAKING' && speakerAnalyser) {
-          speakerAnalyser.getByteFrequencyData(freqBuf);
-          let avg = 0;
-          for (let i = 2; i < 24; i++) avg += freqBuf[i];
-          avg = avg / 22;
-          const openAmt = 8 + Math.min(34, (avg / 255) * 46);
-          mouth.setAttribute('d', `M 150 194 Q 180 ${194 + openAmt} 210 194 Q 180 ${194 - openAmt * 0.35} 150 194`);
-          mouth.setAttribute('fill', 'rgba(0, 240, 255, 0.25)');
-        } else if (ROBOT_MODE === 'THINKING') {
-          const wave = Math.sin(now / 160) * 6;
-          mouth.setAttribute('d', `M 158 ${198 + wave} Q 180 ${198 - wave} 202 ${198 + wave}`);
-          mouth.setAttribute('fill', 'none');
-        } else {
-          mouth.setAttribute('d', 'M 154 195 Q 180 215 206 195');
-          mouth.setAttribute('fill', 'none');
-        }
-        requestAnimationFrame(tick);
-      }
-      requestAnimationFrame(tick);
+    // Parallel Instant Keyword Watcher (<150ms STOP and Fullscreen MENU trigger!)
+    function startFastEmergencyKeywordWatcher() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return;
+      try {
+        const recog = new SR();
+        recog.continuous = true;
+        recog.interimResults = true;
+        recog.lang = 'si-LK';
+        recog.onresult = ev => {
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const txt = (ev.results[i][0].transcript || '').trim().toLowerCase();
+            if (/(stop|halt|නවතින්න|නතර)/i.test(txt)) {
+              fetch('/api/motor/stop', { method: 'POST' }).catch(() => {});
+              setRobotEmotion('alert');
+            } else if (/(close menu|මෙනු එක වහන්න|මූණ පෙන්නන්න)/i.test(txt)) {
+              toggleMenuDrawer(false);
+            } else if (/(menu|මෙනු|මෙනූ)/i.test(txt) && !/(වහන්න|close)/i.test(txt)) {
+              toggleMenuDrawer(true);
+            }
+          }
+        };
+        recog.onend = () => { try { recog.start(); } catch (e) {} };
+        recog.start();
+      } catch (e) {}
     }
 
-    // Poll Raspberry Pi for Kitchen/Admin dispatched announcements or movement states
     function startOutboundPoller() {
       setInterval(async () => {
         try {
           const res = await fetch('/api/state?consume=1');
           const st = await res.json();
-          if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) {
-            setRobotMode('MOVING');
-          }
+          if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) setRobotMode('MOVING');
           if (Array.isArray(st.outbound) && st.outbound.length) {
             for (const msg of st.outbound) {
               if (msg.type === 'speak') {
                 if (msg.text) document.getElementById('replyText').textContent = msg.text;
                 if (msg.lang) document.getElementById('detectedLangBadge').textContent = LANG_LABELS[msg.lang] || LANG_LABELS.si;
+                setRobotEmotion('excited');
                 if (msg.audio_b64) await playRobotVoiceBase64(msg.audio_b64);
               }
             }
           }
         } catch (e) {}
-      }, 1800);
+      }, 1700);
     }
 
-    // UI Controls
     document.getElementById('micOrbBtn').addEventListener('click', () => {
-      if (isRecording) {
-        stopVoiceRecording();
-      } else {
-        startVoiceRecording();
-      }
+      if (isRecording) stopVoiceRecording();
+      else startVoiceRecording();
     });
 
-    document.getElementById('autoVadToggle').addEventListener('click', (e) => {
+    document.getElementById('autoVadToggle').addEventListener('click', e => {
       autoListenEnabled = !autoListenEnabled;
-      e.currentTarget.textContent = `🎙️ Auto-Listen: ${autoListenEnabled ? 'ON' : 'OFF'}`;
-      if (!isRecording && !isBusySpeakingOrThinking) {
-        setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-      }
+      e.currentTarget.textContent = `🎙️ Always-On Voice: ${autoListenEnabled ? 'ON' : 'OFF'}`;
+      if (!isRecording && !isBusySpeakingOrThinking) setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
     });
 
-    document.getElementById('quickTextForm').addEventListener('submit', async (e) => {
+    document.getElementById('quickTextForm').addEventListener('submit', async e => {
       e.preventDefault();
       const inp = document.getElementById('quickTextInput');
       const txt = inp.value.trim();
       if (!txt) return;
       inp.value = '';
-      await sendMultimodalTurn({ text: txt });
+      await sendGeminiVoiceTurn({ text: txt });
     });
 
     document.getElementById('startLiveBtn').addEventListener('click', async () => {
@@ -1110,13 +1441,12 @@
         camStream = new MediaStream(stream.getVideoTracks());
         document.getElementById('camVideo').srcObject = camStream;
       } catch (err) {
-        // Fallback to audio-only if camera denied, or continue in touch/text mode
         try {
           micStream = await navigator.mediaDevices.getUserMedia({
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
           });
         } catch (e2) {
-          showToast('⚠️ Mic/Camera requires HTTPS (https://<Pi-IP>:5443)');
+          showToast('⚠️ Open via HTTPS (https://<Pi-IP>:5443) for Mic & Camera!');
         }
       }
 
@@ -1125,24 +1455,26 @@
         micAnalyser = audioCtx.createAnalyser();
         micAnalyser.fftSize = 256;
         src.connect(micAnalyser);
-        startLiveVadLoop();
+        startAdaptiveVadLoop();
       }
 
       if (camStream) {
+        startCustomerEyeTracking();
         startCameraFrameLoop();
       }
 
+      startFastEmergencyKeywordWatcher();
       try { await navigator.wakeLock?.request('screen'); } catch (e) {}
 
       document.getElementById('wakeOverlay').classList.add('hidden');
       setRobotMode(micStream ? 'LISTENING' : 'IDLE');
+      setRobotEmotion('excited');
 
-      // Speak warm welcome greeting in Male Sinhala Robot Voice
       fetch('/api/announce', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: 'ආයුබෝවන්! සිරිදේවි හෝටලයට සාදරයෙන් පිළිගන්නවා. ඔබට සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් ඇණවුම් කළ හැකියි.',
+          text: 'ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. ඔබට සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් මා සමඟ කතා කළ හැකියි.',
           lang: 'si'
         })
       }).catch(() => {});
