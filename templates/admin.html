@@ -226,7 +226,9 @@
     </nav>
 
     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
-      <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 Voice Command</button>
+      <span id="adminBatPill" class="status-pill" style="font-size:0.74rem;">🔋 100%</span>
+      <a href="/qr" target="_blank" class="btn" style="text-decoration:none;padding:6px 10px;font-size:0.77rem;border-color:rgba(16,185,129,0.5);color:#6ee7b7;">📲 8-Table QRs</a>
+      <button id="adminVoiceBtn" class="btn" style="padding:6px 11px;font-size:0.78rem;">🎤 Voice</button>
       <a href="/kitchen" class="btn" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">🍳 Kitchen</a>
       <a href="/" class="btn btn-cyan" style="text-decoration:none;padding:6px 11px;font-size:0.78rem;">📱 Live Head</a>
     </div>
@@ -446,10 +448,33 @@
           සියලුම ඇණවුම් <b>Admin</b> සහ <b>Kitchen</b> දෙකටම එකවර ලැබෙන අතර <b>WhatsApp (<span id="waNumLabel">0768886814</span>)</b> වෙත යැවිය හැක.
         </p>
       </div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;background:var(--bg-panel);padding:8px 13px;border-radius:12px;border:1px solid var(--border-cyan);cursor:pointer;">
-        <input id="autoPopWaCheck" type="checkbox" style="accent-color:#10b981;" />
-        📲 Auto-Open WhatsApp (`0768886814`) on New Order
-      </label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <a href="/qr" target="_blank" class="btn" style="text-decoration:none;border-color:rgba(0,229,255,0.5);color:#7ef4ff;">🖨️ Print 8-Table QR Stickers</a>
+        <label style="display:flex;align-items:center;gap:8px;font-size:0.82rem;background:var(--bg-panel);padding:8px 13px;border-radius:12px;border:1px solid var(--border-cyan);cursor:pointer;">
+          <input id="autoPopWaCheck" type="checkbox" style="accent-color:#10b981;" />
+          📲 Auto-Open WhatsApp (`0768886814`) on New Order
+        </label>
+      </div>
+    </div>
+
+    <!-- Daily Sales & Revenue Summary Report -->
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:14px;">
+      <div class="panel" style="padding:12px 15px;">
+        <div style="font-size:0.74rem;color:var(--text-muted);">💰 දවසේ මුළු ආදායම (Total Sales)</div>
+        <div id="salesTotalRev" style="font-size:1.35rem;font-weight:900;color:var(--cyan);margin-top:2px;">LKR 0</div>
+      </div>
+      <div class="panel" style="padding:12px 15px;">
+        <div style="font-size:0.74rem;color:var(--text-muted);">✅ සම්පූර්ණ කළ බිල් (Completed)</div>
+        <div id="salesCompletedRev" style="font-size:1.35rem;font-weight:900;color:#34d399;margin-top:2px;">LKR 0 (0)</div>
+      </div>
+      <div class="panel" style="padding:12px 15px;">
+        <div style="font-size:0.74rem;color:var(--text-muted);">📋 මුළු ඇණවුම් ගණන (Total Orders)</div>
+        <div id="salesOrderCount" style="font-size:1.35rem;font-weight:900;color:#fcd34d;margin-top:2px;">0</div>
+      </div>
+      <div class="panel" style="padding:12px 15px;">
+        <div style="font-size:0.74rem;color:var(--text-muted);">🥘 වැඩිම අලෙවිය (Top Dish Today)</div>
+        <div id="salesTopDish" style="font-size:0.95rem;font-weight:800;color:#f8fafc;margin-top:5px;">—</div>
+      </div>
     </div>
 
     <div id="adminOrdersGrid" class="admin-orders-grid"></div>
@@ -1049,7 +1074,22 @@
 
     function renderAdminOrders() {
       const activeOrders = ADMIN_ORDERS.filter(o => o.status !== 'completed');
+      const completedOrders = ADMIN_ORDERS.filter(o => o.status === 'completed');
       document.getElementById('adminOrdersBadge').textContent = activeOrders.length;
+
+      // Daily Sales Summary KPI calculation
+      const totalRev = ADMIN_ORDERS.reduce((s, o) => s + Number(o.total || 0), 0);
+      const compRev = completedOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+      const dishCounts = {};
+      ADMIN_ORDERS.forEach(o => (o.items || []).forEach(i => {
+        const k = i.name_si || i.name;
+        dishCounts[k] = (dishCounts[k] || 0) + Number(i.qty || 1);
+      }));
+      const topEntry = Object.entries(dishCounts).sort((a, b) => b[1] - a[1])[0];
+      document.getElementById('salesTotalRev').textContent = `LKR ${totalRev}`;
+      document.getElementById('salesCompletedRev').textContent = `LKR ${compRev} (${completedOrders.length})`;
+      document.getElementById('salesOrderCount').textContent = ADMIN_ORDERS.length;
+      document.getElementById('salesTopDish').textContent = topEntry ? `${topEntry[0]} (×${topEntry[1]})` : '—';
 
       // Mini dashboard feed (right column of Tab 1)
       const mini = document.getElementById('dashMiniOrders');
@@ -1122,6 +1162,14 @@
 
         document.querySelectorAll('[data-amode]').forEach(c => c.classList.toggle('active', c.dataset.amode === st.mode));
         document.getElementById('bridgeInfo').textContent = `ESP32: ${st.esp32_bridge || 'ready'} • Phone: ${st.phone_connected ? 'LIVE' : 'Standby'}`;
+
+        if (st.battery) {
+          const bp = document.getElementById('adminBatPill');
+          const minPct = Math.min(st.battery.phone_pct ?? 100, st.battery.robot_pct ?? 100);
+          bp.textContent = `${st.battery.phone_charging ? '⚡' : '🔋'} ${minPct}%`;
+          bp.style.borderColor = st.battery.low_alert ? '#ef4444' : '';
+          bp.style.color = st.battery.low_alert ? '#fca5a5' : '';
+        }
 
         if (st.autopilot) syncAutopilotButtons(st.autopilot);
         if (st.nav) drawNavRadarMap(st.nav);

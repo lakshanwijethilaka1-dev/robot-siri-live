@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siridevi Hotel — Printable 8-Table QR Stickers (Robot Siri)</title>
+  <link rel="stylesheet" href="/static/siri_theme.css" />
+  <style>
+    .qr-grid {
+      max-width: 1200px;
+      margin: 18px auto;
+      padding: 0 16px 32px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 16px;
+    }
+    .qr-card {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 18px;
+      padding: 18px;
+      text-align: center;
+      border: 3px solid #0284c7;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .qr-card img { width: 190px; height: 190px; border-radius: 8px; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .qr-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+      .qr-card { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-icon">📲</div>
+      <div>
+        <div>SIRIDEVI HOTEL — 8 TABLES QR STICKER GENERATOR</div>
+        <div style="font-size:0.74rem;color:var(--cyan-soft);">Print & stick on Tables 1–8 so customers can summon Robot Siri or order by QR</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <input id="baseHostInput" class="input-field" style="width:240px;" placeholder="https://10.101.40.210:5443" />
+      <button class="btn" onclick="renderQrs()">🔄 Update URL</button>
+      <button class="btn btn-cyan" onclick="window.print()">🖨️ Print All 8 QR Cards</button>
+      <a href="/admin" class="btn" style="text-decoration:none;">← Admin</a>
+    </div>
+  </header>
+
+  <main id="qrGrid" class="qr-grid"></main>
+
+  <script>
+    const inp = document.getElementById('baseHostInput');
+    inp.value = window.location.origin;
+
+    function renderQrs() {
+      const base = (inp.value || window.location.origin).replace(/\/+$/, '');
+      const cards = [];
+      for (let i = 1; i <= 8; i++) {
+        const targetUrl = `${base}/table/${i}`;
+        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(targetUrl)}`;
+        cards.push(`
+          <div class="qr-card">
+            <div style="font-size:0.82rem;font-weight:800;color:#0284c7;letter-spacing:0.06em;">SIRIDEVI HOTEL • ROBOT SIRI</div>
+            <div style="font-size:1.45rem;font-weight:900;color:#0f172a;">🪑 TABLE ${i}</div>
+            <img src="${qrImg}" alt="Table ${i} QR" />
+            <div style="font-size:0.82rem;font-weight:700;color:#1e293b;">
+              📱 Scan කර රොබෝ සිරිව මේසයට ගෙන්වන්න හෝ කෑම ඇණවුම් කරන්න!
+            </div>
+            <a href="/table/${i}" target="_blank" style="font-size:0.7rem;color:#0284c7;word-break:break-all;">${targetUrl}</a>
+          </div>
+        `);
+      }
+      document.getElementById('qrGrid').innerHTML = cards.join('');
+    }
+    renderQrs();
+  </script>
+</body>
+</html>

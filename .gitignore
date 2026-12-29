@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+tts_cache/
+static/uploads/*
+!static/uploads/.gitkeep
+menu_data.json
+settings.json
+stations.json
+orders.json
+.gemini_key
+gemini_key.txt
+cert.pem
+key.pem

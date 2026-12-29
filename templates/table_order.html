@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Siridevi Hotel — {{ table_name }} QR Menu & Call Robot Siri</title>
+  <link rel="stylesheet" href="/static/siri_theme.css" />
+  <style>
+    body { padding-bottom: 92px; }
+    .qr-hero {
+      padding: 16px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.14), rgba(8, 15, 28, 0.96));
+      border-bottom: 1px solid var(--border-cyan);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .call-robot-btn {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      border: 1.5px solid #7ef4ff;
+      background: linear-gradient(135deg, #00e5ff, #0284c7);
+      color: #02131f;
+      font-weight: 900;
+      font-size: 0.96rem;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.38);
+    }
+    .cat-bar {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding: 10px 14px;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(6, 11, 20, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .menu-wrap {
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 11px;
+    }
+    .m-card {
+      background: var(--bg-card);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .m-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; background: #070d19; }
+    .checkout-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      padding: 12px 16px;
+      background: rgba(6, 14, 26, 0.97);
+      border-top: 1.5px solid var(--cyan);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 -6px 26px rgba(0, 229, 255, 0.22);
+    }
+  </style>
+</head>
+<body>
+  <header class="qr-hero">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div class="brand">
+        <div class="brand-icon">🤖</div>
+        <div>
+          <div style="font-size:1rem;font-weight:900;">SIRIDEVI HOTEL</div>
+          <div style="font-size:0.78rem;color:var(--cyan);">🪑 {{ table_name }} — Smart QR Service</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <button class="btn btn-cyan" id="l-si" style="padding:4px 9px;font-size:0.74rem;" onclick="setLang('si')">සිංහල</button>
+        <button class="btn" id="l-ta" style="padding:4px 9px;font-size:0.74rem;" onclick="setLang('ta')">தமிழ்</button>
+        <button class="btn" id="l-en" style="padding:4px 9px;font-size:0.74rem;" onclick="setLang('en')">EN</button>
+      </div>
+    </div>
+
+    <button id="callBtn" class="call-robot-btn" onclick="summonRobot()">
+      🤖 රොබෝ සිරිව {{ table_name }} වෙත ගෙන්වන්න (Call Robot Siri)
+    </button>
+
+    <div id="liveOrderStatus" style="display:none;padding:10px 12px;border-radius:12px;background:rgba(16,185,129,0.15);border:1px solid #34d399;font-size:0.82rem;color:#a7f3d0;font-weight:700;"></div>
+  </header>
+
+  <div id="catBar" class="cat-bar"></div>
+  <main id="menuGrid" class="menu-wrap"></main>
+
+  <footer class="checkout-bar">
+    <div>
+      <div style="font-size:0.74rem;color:var(--text-muted);">{{ table_name }} Order</div>
+      <div id="totalTxt" style="font-size:1rem;font-weight:900;color:var(--cyan);">0 items • LKR 0</div>
+    </div>
+    <div style="display:flex;gap:7px;">
+      <button class="btn" style="padding:9px 11px;font-size:0.78rem;" onclick="CART=[];render();">Clear</button>
+      <button class="btn btn-cyan" style="padding:9px 16px;font-size:0.86rem;font-weight:900;" onclick="placeQrOrder()">
+        ✅ ඇණවුම යවන්න
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    const TABLE_NAME = {{ table_name | tojson }};
+    let MENU = [];
+    let CART = [];
+    let LANG = 'si';
+    let CAT = 'All';
+    let LAST_ORDER_ID = localStorage.getItem('siri_last_ord_' + TABLE_NAME) || '';
+
+    function setLang(l) {
+      LANG = l;
+      ['si','ta','en'].forEach(k => document.getElementById('l-' + k).classList.toggle('btn-cyan', k === l));
+      render();
+    }
+
+    function titleOf(m) {
+      if (LANG === 'si') return m.name_si || m.name;
+      if (LANG === 'ta') return m.name_ta || m.name;
+      return m.name;
+    }
+
+    function addQty(id, delta) {
+      const item = MENU.find(m => m.id === id);
+      if (!item) return;
+      const ex = CART.find(c => c.id === id);
+      if (ex) {
+        ex.qty += delta;
+        if (ex.qty <= 0) CART = CART.filter(c => c.id !== id);
+      } else if (delta > 0) {
+        CART.push({ id: item.id, name: item.name, name_si: item.name_si, name_ta: item.name_ta, price: item.price, qty: delta });
+      }
+      render();
+    }
+
+    async function summonRobot() {
+      const btn = document.getElementById('callBtn');
+      btn.textContent = '🚀 රොබෝ සිරි දැන් ඔබගේ මේසය වෙත පැමිණෙමින් සිටියි...';
+      await fetch('/api/webhook/call_robot', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ table: TABLE_NAME })
+      });
+      setTimeout(() => {
+        btn.textContent = `🤖 රොබෝ සිරිව ${TABLE_NAME} වෙත ගෙන්වන්න (Call Robot Siri)`;
+      }, 6000);
+    }
+
+    async function placeQrOrder() {
+      if (!CART.length) return alert('කරුණාකර ආහාරයක් තෝරන්න (Please add items first)!');
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ table: TABLE_NAME, items: CART, lang: LANG, notes: 'QR Table Order' })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        LAST_ORDER_ID = data.order.id;
+        localStorage.setItem('siri_last_ord_' + TABLE_NAME, LAST_ORDER_ID);
+        CART = [];
+        render();
+        pollMyOrder();
+      }
+    }
+
+    async function pollMyOrder() {
+      if (!LAST_ORDER_ID) return;
+      try {
+        const res = await fetch('/api/orders');
+        const list = await res.json();
+        const mine = list.find(o => o.id === LAST_ORDER_ID);
+        const box = document.getElementById('liveOrderStatus');
+        if (!mine) return;
+        box.style.display = 'block';
+        const labels = {
+          pending: '⏳ ඇණවුම කුස්සියට ලැබුණා (Order Received)',
+          preparing: '🍳 ආහාර පිසිමින් පවතී (Cooking in Kitchen)',
+          ready: '✅ ආහාර සූදානම්! රොබෝ සිරි දැන් රැගෙන එයි',
+          delivering: '🤖🚀 රොබෝ සිරි ඔබේ මේසය වෙත කෑම රැගෙන එමින් සිටියි!',
+          completed: '🍽️ ආහාර පිළිගැන්වුවා — ස්තූතියි! (Delivered — LKR ' + mine.total + ')'
+        };
+        box.textContent = `${mine.id}: ${labels[mine.status] || mine.status} • බිල: Rs. ${mine.total}`;
+      } catch (e) {}
+    }
+
+    function render() {
+      const cats = ['All', ...new Set(MENU.map(m => m.category || 'Other'))];
+      document.getElementById('catBar').innerHTML = cats.map(c =>
+        `<button class="btn ${c === CAT ? 'btn-cyan' : ''}" style="padding:5px 12px;font-size:0.76rem;" onclick="CAT='${c.replace(/'/g, "\\'")}';render();">${c}</button>`
+      ).join('');
+
+      const items = MENU.filter(m => CAT === 'All' || m.category === CAT);
+      document.getElementById('menuGrid').innerHTML = items.map(m => {
+        const inCart = CART.find(c => c.id === m.id);
+        const q = inCart ? inCart.qty : 0;
+        return `
+          <article class="m-card">
+            <img src="${m.photo}" alt="${m.name}" loading="lazy" />
+            <div style="padding:9px;display:flex;flex-direction:column;justify-content:space-between;gap:7px;flex:1;">
+              <div>
+                <div style="font-weight:800;font-size:0.86rem;">${titleOf(m)}</div>
+                <div style="font-size:0.75rem;color:var(--cyan);font-weight:800;">Rs. ${m.price}</div>
+              </div>
+              ${q === 0 ? `
+                <button class="btn btn-cyan" style="width:100%;padding:6px;font-size:0.76rem;" onclick="addQty('${m.id}', 1)">+ Add</button>
+              ` : `
+                <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(0,229,255,0.14);border-radius:8px;padding:3px 8px;">
+                  <button class="btn" style="padding:2px 9px;" onclick="addQty('${m.id}', -1)">−</button>
+                  <strong>${q}</strong>
+                  <button class="btn btn-cyan" style="padding:2px 9px;" onclick="addQty('${m.id}', 1)">+</button>
+                </div>
+              `}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const count = CART.reduce((s, i) => s + i.qty, 0);
+      const total = CART.reduce((s, i) => s + i.qty * i.price, 0);
+      document.getElementById('totalTxt').textContent = `${count} items • LKR ${total}`;
+    }
+
+    fetch('/api/menu').then(r => r.json()).then(d => {
+      MENU = (d || []).filter(m => m.available !== false);
+      render();
+      pollMyOrder();
+      setInterval(pollMyOrder, 3000);
+    });
+  </script>
+</body>
+</html>

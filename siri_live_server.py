@@ -100,6 +100,14 @@ ROBOT_STATE = {
         "patrol_index": 0,
         "next_patrol_ts": 0.0,
     },
+    "battery": {
+        "phone_pct": 100,
+        "phone_charging": True,
+        "robot_pct": 100,
+        "robot_voltage": 12.6,
+        "low_alert": False,
+        "last_low_return_ts": 0.0,
+    },
     "outbound_queue": [],
     "chat_history": [],
 }
@@ -1017,6 +1025,90 @@ def kitchen_kds_ui():
 @app.route("/admin")
 def admin_suite_ui():
     return render_template("admin.html")
+
+
+@app.route("/qr")
+def qr_sheet_ui():
+    return render_template("qr_sheet.html")
+
+
+@app.route("/table/<int:table_num>")
+def table_qr_order_ui(table_num: int):
+    t_num = max(1, min(8, int(table_num)))
+    return render_template("table_order.html", table_name=f"Table {t_num}")
+
+
+@app.route("/api/sales/summary", methods=["GET"])
+def api_sales_summary():
+    """Daily Sales Summary & Table Revenue Report for Siridevi Hotel Admin."""
+    orders = load_orders()
+    total_rev = sum(int(o.get("total", 0)) for o in orders)
+    completed = [o for o in orders if o.get("status") == "completed"]
+    completed_rev = sum(int(o.get("total", 0)) for o in completed)
+    active = [o for o in orders if o.get("status") != "completed"]
+
+    item_counts: dict[str, int] = {}
+    by_table: dict[str, int] = {}
+    for o in orders:
+        tbl = o.get("table", "Table 1")
+        by_table[tbl] = by_table.get(tbl, 0) + int(o.get("total", 0))
+        for it in o.get("items") or []:
+            nm = it.get("name_si") or it.get("name", "Item")
+            item_counts[nm] = item_counts.get(nm, 0) + int(it.get("qty", 1))
+
+    top_items = sorted(item_counts.items(), key=lambda kv: kv[1], reverse=True)[:5]
+    return jsonify({
+        "ok": True,
+        "total_orders": len(orders),
+        "completed_orders": len(completed),
+        "active_orders": len(active),
+        "total_revenue": total_rev,
+        "completed_revenue": completed_rev,
+        "top_items": [{"name": k, "qty": v} for k, v in top_items],
+        "by_table": by_table,
+    })
+
+
+@app.route("/api/battery", methods=["GET", "POST"])
+def api_battery():
+    """Monitor Phone Head & Robot Chassis Battery % and auto-return to Kitchen Charger below 20%."""
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        trigger_return = False
+        with STATE_LOCK:
+            bat = ROBOT_STATE["battery"]
+            if "phone_pct" in body:
+                bat["phone_pct"] = max(0, min(100, int(body["phone_pct"])))
+            if "phone_charging" in body:
+                bat["phone_charging"] = bool(body["phone_charging"])
+            if "robot_voltage" in body:
+                v = float(body["robot_voltage"])
+                bat["robot_voltage"] = round(v, 2)
+                # 3S Li-ion / 12V SLA mapping (10.5V = 0%, 12.6V = 100%)
+                bat["robot_pct"] = int(max(0, min(100, round((v - 10.5) / 2.1 * 100))))
+            if "robot_pct" in body:
+                bat["robot_pct"] = max(0, min(100, int(body["robot_pct"])))
+
+            phone_low = bat["phone_pct"] <= 20 and not bat["phone_charging"]
+            robot_low = bat["robot_pct"] <= 20
+            bat["low_alert"] = phone_low or robot_low
+
+            if bat["low_alert"] and (time.time() - bat.get("last_low_return_ts", 0.0)) > 180.0:
+                if ROBOT_STATE["autopilot"]["phase"] in ("STANDBY", "PATROLLING"):
+                    bat["last_low_return_ts"] = time.time()
+                    ROBOT_STATE["autopilot"]["phase"] = "RETURNING_KITCHEN"
+                    ROBOT_STATE["autopilot"]["destination"] = "Kitchen"
+                    trigger_return = True
+
+        if trigger_return:
+            push_robot_speech(
+                "මගේ බැටරිය සියයට විස්සට අඩුයි. මම ආරෝපණය සඳහා ස්වයංක්‍රීයව කුස්සිය වෙත යනවා.",
+                lang="si",
+                emotion="alert",
+            )
+            run_station_route("Kitchen", on_arrived=lambda _d: ROBOT_STATE["autopilot"].update({"phase": "STANDBY"}))
+
+    return jsonify({"ok": True, "battery": ROBOT_STATE["battery"]})
 
 
 # ---------------------------------------------------------------------------

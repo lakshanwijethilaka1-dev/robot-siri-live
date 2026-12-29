@@ -1654,9 +1654,30 @@
       }).catch(() => {});
     });
 
+    function startBatteryMonitor() {
+      if (!navigator.getBattery) return;
+      navigator.getBattery().then(bat => {
+        const pushBat = () => {
+          fetch('/api/battery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              phone_pct: Math.round((bat.level || 1) * 100),
+              phone_charging: !!bat.charging
+            })
+          }).catch(() => {});
+        };
+        pushBat();
+        bat.addEventListener('levelchange', pushBat);
+        bat.addEventListener('chargingchange', pushBat);
+        setInterval(pushBat, 35000);
+      }).catch(() => {});
+    }
+
     loadBootstrap();
     startFaceAnimation();
     startOutboundPoller();
+    startBatteryMonitor();
   </script>
 </body>
 </html>
