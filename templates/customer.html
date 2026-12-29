@@ -369,6 +369,46 @@
       box-shadow: 0 0 24px rgba(0, 229, 255, 0.4);
       display: none;
     }
+    .pickup-banner {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      width: min(540px, 94vw);
+      background: linear-gradient(135deg, rgba(6, 34, 46, 0.97), rgba(10, 22, 40, 0.97));
+      border: 2px solid #34d399;
+      border-radius: 18px;
+      padding: 12px 16px;
+      box-shadow: 0 0 32px rgba(16, 185, 129, 0.45);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .pickup-banner.show { display: flex; }
+    .pickup-btn {
+      width: 100%;
+      padding: 11px 18px;
+      border-radius: 12px;
+      border: 1.5px solid #a7f3d0;
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #021810;
+      font-weight: 900;
+      font-size: 0.98rem;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+    }
+    .autopilot-pill {
+      font-size: 0.68rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(0, 229, 255, 0.13);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+      color: #7ef4ff;
+      font-weight: 800;
+    }
   </style>
 </head>
 <body>
@@ -432,6 +472,7 @@
     <div class="lang-floating">
       <span id="detectedLangBadge" class="badge-lang">🇱🇰 සිංහල • தமிழ் • EN</span>
       <span id="emotionBadge" class="emotion-pill">😊 Happy</span>
+      <span id="autopilotHudBadge" class="autopilot-pill">🤖 AUTO: STANDBY</span>
       <button id="autoVadToggle" class="btn" style="padding:4px 9px;font-size:0.7rem;border-color:var(--border-cyan);color:#7ef4ff;">
         🎙️ Always-On Voice: ON
       </button>
@@ -536,6 +577,19 @@
 
     <div id="voiceHintBar" class="voice-hint-bar">
       💡 කටහඬින් කියන්න: "මෙනු එක පෙන්නන්න" • "චිකන් කොත්තු 2ක් දාන්න" • "Table 2 එකට යන්න" • "නටන්න" • "නවතින්න"
+    </div>
+
+    <!-- Autonomous Delivery Food Pickup Banner (Auto-Return to Kitchen after Pickup / Countdown / "ස්තූතියි") -->
+    <div id="pickupBanner" class="pickup-banner">
+      <div style="font-size:0.95rem;font-weight:800;color:#ecfdf5;">
+        🍽️ <span id="pickupTableTitle">ඔබේ ආහාර ඇණවුම සූදානම්!</span> — කරුණාකර පිඟන් ලබාගන්න
+      </div>
+      <button class="pickup-btn" onclick="confirmFoodPickupDone()">
+        ✅ කෑම ලබාගත්තා — ආපසු කුස්සියට යවන්න (<span id="pickupCountdownSec">20</span>s)
+      </button>
+      <div style="font-size:0.74rem;color:#a7f3d0;">
+        🎙️ හෝ කටහඬින් <b>"ස්තූතියි"</b> / <b>"ගත්තා"</b> / <b>"Thank you"</b> කියන්න
+      </div>
     </div>
   </main>
 
@@ -834,8 +888,11 @@
       } catch (e) {}
     }
 
+    let AUTOPILOT_ENABLED = true;
+    let lastNavSensorPostTs = 0;
+
     // -----------------------------------------------------------------------
-    // REAL-TIME CUSTOMER FACE & MOTION EYE-TRACKING (FRONT CAMERA)
+    // REAL-TIME CUSTOMER FACE & MOTION EYE-TRACKING + 3-ZONE OBSTACLE REFLEX
     // -----------------------------------------------------------------------
     function startCustomerEyeTracking() {
       const video = document.getElementById('camVideo');
@@ -847,6 +904,7 @@
         if (!camStream || !video.videoWidth) return;
         let detected = false;
         let normX = 0, normY = 0;
+        let closeFaceBox = null;
 
         // 1. Hardware FaceDetector API (Android Chrome MLKit)
         if (faceDetector) {
@@ -858,6 +916,9 @@
               const bb = faces[0].boundingBox;
               const cx = (bb.x + bb.width * 0.5) / video.videoWidth;
               const cy = (bb.y + bb.height * 0.5) / video.videoHeight;
+              if ((bb.width / video.videoWidth) > 0.40) {
+                closeFaceBox = { x0: bb.x / video.videoWidth, x1: (bb.x + bb.width) / video.videoWidth };
+              }
               // Mirror X so when customer moves to their left, robot eyes turn to that exact side!
               normX = (0.5 - cx) * 2.2;
               normY = (cy - 0.48) * 2.0;
@@ -868,36 +929,74 @@
           }
         }
 
-        // 2. Universal Motion + Skin-Chroma Centroid Fallback (96x72 fast scan)
-        if (!detected) {
-          tCtx.drawImage(video, 0, 0, 96, 72);
-          const frame = tCtx.getImageData(0, 0, 96, 72).data;
-          if (prevTrackFrame) {
-            let sumX = 0, sumY = 0, weightSum = 0;
-            for (let y = 6; y < 66; y += 2) {
-              for (let x = 6; x < 90; x += 2) {
-                const i = (y * 96 + x) * 4;
-                const r = frame[i], g = frame[i + 1], b = frame[i + 2];
-                const diff = Math.abs(r - prevTrackFrame[i]) + Math.abs(g - prevTrackFrame[i + 1]) + Math.abs(b - prevTrackFrame[i + 2]);
-                if (diff > 48) {
-                  // Boost weight if warm human skin tone
-                  const isSkin = (r > 75 && g > 40 && b > 25 && r > g && r > b && (r - b) > 18);
-                  const w = isSkin ? diff * 2.4 : diff;
-                  sumX += x * w;
-                  sumY += y * w;
-                  weightSum += w;
-                }
+        // Always sample 96x72 frame for fallback eye-tracking AND 3-Zone (Left/Center/Right) Obstacle Clearance
+        tCtx.drawImage(video, 0, 0, 96, 72);
+        const frame = tCtx.getImageData(0, 0, 96, 72).data;
+
+        // Compute 3-zone (Left 0..32, Center 32..64, Right 64..96) visual clearance for Autonomous Obstacle Avoidance
+        const zoneDark = [0, 0, 0];
+        const zoneMotion = [0, 0, 0];
+        const zoneSamples = [0, 0, 0];
+
+        if (prevTrackFrame) {
+          let sumX = 0, sumY = 0, weightSum = 0;
+          for (let y = 8; y < 68; y += 2) {
+            for (let x = 4; x < 92; x += 2) {
+              const i = (y * 96 + x) * 4;
+              const r = frame[i], g = frame[i + 1], b = frame[i + 2];
+              const diff = Math.abs(r - prevTrackFrame[i]) + Math.abs(g - prevTrackFrame[i + 1]) + Math.abs(b - prevTrackFrame[i + 2]);
+
+              if (!detected && diff > 48) {
+                const isSkin = (r > 75 && g > 40 && b > 25 && r > g && r > b && (r - b) > 18);
+                const w = isSkin ? diff * 2.4 : diff;
+                sumX += x * w;
+                sumY += y * w;
+                weightSum += w;
+              }
+
+              if (y >= 20) {
+                const z = x < 32 ? 0 : (x < 64 ? 1 : 2);
+                zoneSamples[z]++;
+                const luma = (r * 0.299 + g * 0.587 + b * 0.114);
+                if (luma < 24) zoneDark[z]++;
+                if (diff > 62) zoneMotion[z]++;
               }
             }
-            if (weightSum > 4200) {
-              const cx = (sumX / weightSum) / 96;
-              const cy = (sumY / weightSum) / 72;
-              normX = (0.5 - cx) * 2.2;
-              normY = (cy - 0.48) * 2.0;
-              detected = true;
-            }
           }
-          prevTrackFrame = new Uint8ClampedArray(frame);
+          if (!detected && weightSum > 4200) {
+            const cx = (sumX / weightSum) / 96;
+            const cy = (sumY / weightSum) / 72;
+            normX = (0.5 - cx) * 2.2;
+            normY = (cy - 0.48) * 2.0;
+            detected = true;
+          }
+        }
+        prevTrackFrame = new Uint8ClampedArray(frame);
+
+        // Post live 3-Zone Obstacle Clearance to /api/nav/sensor every ~750ms while robot is moving
+        const nowMs = Date.now();
+        if (ROBOT_MODE === 'MOVING' && (nowMs - lastNavSensorPostTs) > 750 && zoneSamples[1] > 0) {
+          lastNavSensorPostTs = nowMs;
+          const clearances = [0, 1, 2].map(z => {
+            const darkRatio = zoneDark[z] / zoneSamples[z];
+            const motRatio = zoneMotion[z] / zoneSamples[z];
+            let clr = 1.0 - Math.max(darkRatio > 0.72 ? darkRatio * 0.85 : 0, motRatio > 0.50 ? motRatio * 0.9 : 0);
+            if (closeFaceBox) {
+              const zStart = z / 3, zEnd = (z + 1) / 3;
+              if (closeFaceBox.x1 > zStart && closeFaceBox.x0 < zEnd) clr = Math.min(clr, 0.22);
+            }
+            return Math.max(0.1, Math.min(1.0, Number(clr.toFixed(2))));
+          });
+          fetch('/api/nav/sensor', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              left_clear: clearances[0],
+              center_clear: clearances[1],
+              right_clear: clearances[2],
+              center_cm: Math.round(30 + clearances[1] * 170)
+            })
+          }).catch(() => {});
         }
 
         if (detected) {
@@ -907,19 +1006,21 @@
           dot.style.left = `${50 + targetGazeX * 40}%`;
           dot.style.top = `${50 + targetGazeY * 38}%`;
 
-          const now = Date.now();
-          const wasIdleLong = (now - lastCustomerSeenTs) > 28000;
-          lastCustomerSeenTs = now;
+          const wasIdleLong = (nowMs - lastCustomerSeenTs) > 28000;
+          lastCustomerSeenTs = nowMs;
 
-          // Proactive reaction when a new customer walks up to the robot!
-          if (wasIdleLong && (now - lastProactiveGreetTs) > 45000 && !isBusySpeakingOrThinking && !isRecording) {
-            lastProactiveGreetTs = now;
+          // Proactive Gemini greeting when a new customer walks up to the robot!
+          if (wasIdleLong && (nowMs - lastProactiveGreetTs) > 48000 && !isBusySpeakingOrThinking && !isRecording) {
+            lastProactiveGreetTs = nowMs;
             setRobotEmotion('excited');
+            if (AUTOPILOT_ENABLED && ROBOT_MODE !== 'MOVING') {
+              sendGeminiVoiceTurn({ text: '[PROACTIVE_CUSTOMER_ARRIVED]' });
+            }
           }
         } else {
           dot.style.opacity = '0';
           // Gentle curious idle micro-saccades if nobody seen for 3.5s
-          if (Date.now() - lastCustomerSeenTs > 3500) {
+          if (nowMs - lastCustomerSeenTs > 3500) {
             const t = performance.now() / 1800;
             targetGazeX = Math.sin(t) * 0.32;
             targetGazeY = Math.cos(t * 0.7) * 0.14;
@@ -1407,18 +1508,61 @@
       } catch (e) {}
     }
 
+    async function confirmFoodPickupDone() {
+      document.getElementById('pickupBanner').classList.remove('show');
+      showToast('✅ ස්තූතියි! රොබෝ සිරි නැවත කුස්සිය වෙත යනවා...');
+      try {
+        await fetch('/api/autopilot/pickup_done', { method: 'POST' });
+      } catch (e) {}
+    }
+
     function startOutboundPoller() {
       setInterval(async () => {
         try {
           const res = await fetch('/api/state?consume=1');
           const st = await res.json();
-          if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) setRobotMode('MOVING');
+          if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) {
+            setRobotMode('MOVING');
+          } else if (st.mode !== 'MOVING' && ROBOT_MODE === 'MOVING' && !isBusySpeakingOrThinking && !isRecording) {
+            setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
+          }
+
+          if (st.autopilot) {
+            AUTOPILOT_ENABLED = !!st.autopilot.enabled;
+            const apBadge = document.getElementById('autopilotHudBadge');
+            const navSt = st.nav ? st.nav.nav_status : 'IDLE';
+            if (navSt === 'AVOIDING_OBSTACLE') {
+              apBadge.textContent = '🛡️ DODGING OBSTACLE!';
+              apBadge.style.borderColor = '#f59e0b';
+              apBadge.style.color = '#fde68a';
+            } else if (!st.autopilot.enabled) {
+              apBadge.textContent = '🕹️ MANUAL MODE';
+              apBadge.style.borderColor = '#64748b';
+              apBadge.style.color = '#cbd5e1';
+            } else {
+              const dest = st.autopilot.destination ? ` → ${st.autopilot.destination}` : '';
+              apBadge.textContent = `🤖 AUTO: ${st.autopilot.phase}${st.autopilot.phase === 'STANDBY' ? '' : dest}`;
+              apBadge.style.borderColor = 'rgba(0, 229, 255, 0.45)';
+              apBadge.style.color = '#7ef4ff';
+            }
+
+            const pBanner = document.getElementById('pickupBanner');
+            if (st.autopilot.phase === 'AWAITING_PICKUP') {
+              pBanner.classList.add('show');
+              document.getElementById('pickupTableTitle').textContent =
+                `${st.autopilot.destination || 'Table'} ආහාර ඇණවුම (${st.autopilot.active_order_id || ''})`;
+              document.getElementById('pickupCountdownSec').textContent = st.autopilot.pickup_remaining_sec ?? 0;
+            } else {
+              pBanner.classList.remove('show');
+            }
+          }
+
           if (Array.isArray(st.outbound) && st.outbound.length) {
             for (const msg of st.outbound) {
               if (msg.type === 'speak') {
                 if (msg.text) document.getElementById('replyText').textContent = msg.text;
                 if (msg.lang) document.getElementById('detectedLangBadge').textContent = LANG_LABELS[msg.lang] || LANG_LABELS.si;
-                setRobotEmotion('excited');
+                setRobotEmotion(msg.emotion || 'excited');
                 await playRobotVoiceBase64(msg.audio_b64, msg.text || '', msg.lang || 'si');
               } else if (msg.type === 'ui') {
                 if (msg.action === 'open_menu') toggleMenuDrawer(true);
@@ -1433,7 +1577,7 @@
             }
           }
         } catch (e) {}
-      }, 1600);
+      }, 1200);
     }
 
     document.getElementById('micOrbBtn').addEventListener('click', () => {

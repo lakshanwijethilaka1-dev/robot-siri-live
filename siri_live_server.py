@@ -28,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, render_template, request
+from siri_nav_core import AutonomousNavigator
 
 try:
     import edge_tts
@@ -68,19 +69,37 @@ MOTION_TOKEN = {"id": 0}  # Incremented to abort any running motion sequence ins
 
 ROBOT_STATE = {
     "mode": "IDLE",  # IDLE, LISTENING, THINKING, SPEAKING, MOVING
-    "emotion": "happy",  # happy, talking, excited, wink, thinking, dancing, alert
+    "emotion": "happy",  # happy, curious, excited, wink, thinking, dancing, sleepy, alert
     "active_table": "Table 1",
     "last_transcript": "",
-    "last_reply": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. මට ඕනෑම දෙයක් කටහඬින් කියන්න.",
+    "last_reply": "ආයුබෝවන්! මම ස්වයංක්‍රීය රොබෝ සිරි. මට ඕනෑම දෙයක් කටහඬින් කියන්න.",
     "last_lang": "si",
     "esp32_bridge": "detecting",
     "esp32_base_url": None,
     "phone_connected": False,
     "phone_last_seen": 0.0,
+    "last_interaction_ts": 0.0,
     "moving_target": None,
-    "teaching_station": None,  # Active station name when Voice Path Teaching is active
+    "teaching_station": None,
     "teaching_steps": [],
-    "sleeping": False,  # Standby wake-word mode ("Hello Siri" / "හෙලෝ සිරි")
+    "sleeping": False,
+    "autopilot": {
+        "enabled": True,
+        "auto_patrol": False,
+        "auto_return_kitchen": True,
+        "pickup_wait_sec": 20,
+        "phase": "STANDBY",  # STANDBY, PATROLLING, CUSTOMER_TALKING, DELIVERING, AWAITING_PICKUP, RETURNING_KITCHEN, OBSTACLE_PAUSED, MANUAL_HOLD
+        "active_order_id": None,
+        "destination": "Kitchen",
+        "Saved_resume_dest": None,
+        "arrive_ts": 0.0,
+        "pickup_deadline": 0.0,
+        "pickup_remaining_sec": 0,
+        "obstacle_blocked": False,
+        "last_obstacle_voice_ts": 0.0,
+        "patrol_index": 0,
+        "next_patrol_ts": 0.0,
+    },
     "outbound_queue": [],
     "chat_history": [],
 }
@@ -103,6 +122,10 @@ DEFAULT_SETTINGS = {
     "volume": 1.0,
     "camera_stream": True,
     "hands_free_live": True,
+    "autopilot_enabled": True,
+    "auto_patrol": False,
+    "auto_return_kitchen": True,
+    "pickup_wait_sec": 20,
     "voice_si": "si-LK-SameeraNeural",
     "voice_ta": "ta-LK-KumarNeural",
     "voice_en": "en-US-GuyNeural",
@@ -449,37 +472,64 @@ def run_motor_sequence(steps: list[dict], target_label: str = "Voice Move") -> N
     threading.Thread(target=_runner, daemon=True).start()
 
 
-def run_station_route(station_name: str) -> dict:
+NAV_ENGINE = AutonomousNavigator(execute_motor_command)
+CALL_QUEUE: list[str] = []
+
+
+def push_robot_speech(text: str, lang: str = "si", emotion: str = "excited") -> str:
+    mp3_bytes = synthesize_male_voice_mp3(text, lang=lang)
+    b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+    with STATE_LOCK:
+        ROBOT_STATE["last_reply"] = text
+        ROBOT_STATE["last_lang"] = lang
+        ROBOT_STATE["emotion"] = emotion
+        ROBOT_STATE["outbound_queue"].append({
+            "type": "speak",
+            "text": text,
+            "lang": lang,
+            "audio_b64": b64,
+        })
+    return b64
+
+
+def run_station_route(station_name: str, on_arrived=None) -> dict:
     stations = load_stations()
-    # Case-insensitive station match
     matched_name = station_name
     for k in stations:
         if k.lower() == station_name.lower():
             matched_name = k
             break
-    steps = stations.get(matched_name, [{"cmd": "forward", "duration": 2.5}, {"cmd": "stop", "duration": 0.2}])
 
     with STATE_LOCK:
         MOTION_TOKEN["id"] += 1
-        my_token = MOTION_TOKEN["id"]
         ROBOT_STATE["mode"] = "MOVING"
         ROBOT_STATE["moving_target"] = matched_name
         if matched_name.lower().startswith("table"):
             ROBOT_STATE["active_table"] = matched_name
 
-    bridged = bridge_request("/api/v1/run", "POST", {"name": matched_name})
-    if bridged is None:
-        run_motor_sequence(steps, target_label=matched_name)
-    else:
-        def _reset_after():
-            time.sleep(4.5)
-            with STATE_LOCK:
-                if MOTION_TOKEN["id"] == my_token and ROBOT_STATE["moving_target"] == matched_name:
-                    ROBOT_STATE["mode"] = "IDLE"
-                    ROBOT_STATE["moving_target"] = None
-        threading.Thread(target=_reset_after, daemon=True).start()
+    def _on_nav_arrived(dest: str):
+        with STATE_LOCK:
+            if ROBOT_STATE.get("moving_target") == dest:
+                ROBOT_STATE["mode"] = "IDLE"
+                ROBOT_STATE["moving_target"] = None
+        if on_arrived:
+            on_arrived(dest)
 
-    return {"ok": True, "station": matched_name, "steps": len(steps)}
+    def _on_nav_blocked(dest: str):
+        push_robot_speech(
+            f"සමාවෙන්න, මට {dest} වෙත යාමට කරුණාකර පොඩ්ඩක් පාර ඉඩ දෙන්න.",
+            lang="si",
+            emotion="alert",
+        )
+
+    # Also notify ESP32 taught-route runner if connected
+    bridge_request("/api/v1/run", "POST", {"name": matched_name})
+    nav_res = NAV_ENGINE.navigate_to_station(
+        matched_name,
+        on_arrived=_on_nav_arrived,
+        on_blocked_voice=_on_nav_blocked,
+    )
+    return {"ok": True, "station": matched_name, "waypoints": nav_res.get("waypoints", 0), "path": nav_res.get("path", [])}
 
 
 def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
@@ -915,6 +965,7 @@ def api_bootstrap():
         "stations": load_stations(),
         "settings": load_settings(),
         "state": {k: v for k, v in ROBOT_STATE.items() if k != "outbound_queue"},
+        "nav": NAV_ENGINE.snapshot(),
         "has_gemini_key": bool(load_gemini_api_key()),
     })
 
@@ -931,11 +982,17 @@ def api_state():
             ROBOT_STATE["phone_last_seen"] = time.time()
     with STATE_LOCK:
         ROBOT_STATE["phone_connected"] = (time.time() - ROBOT_STATE["phone_last_seen"]) < 12.0
+        ap = ROBOT_STATE["autopilot"]
+        if ap["phase"] == "AWAITING_PICKUP" and ap["pickup_deadline"] > 0:
+            ap["pickup_remaining_sec"] = max(0, int(round(ap["pickup_deadline"] - time.time())))
+        else:
+            ap["pickup_remaining_sec"] = 0
         queued = list(ROBOT_STATE["outbound_queue"])
         if request.args.get("consume") == "1":
             ROBOT_STATE["outbound_queue"].clear()
         snapshot = {k: v for k, v in ROBOT_STATE.items() if k != "outbound_queue"}
         snapshot["outbound"] = queued
+        snapshot["nav"] = NAV_ENGINE.snapshot()
     return jsonify(snapshot)
 
 
@@ -1058,10 +1115,19 @@ def api_live_interact():
 
     effects = apply_server_side_voice_actions(ai_result)
 
+    # If waiting at a table for customer food pickup and customer says Thank You / Got it, complete delivery!
+    if (
+        ROBOT_STATE["autopilot"]["phase"] == "AWAITING_PICKUP"
+        and re.search(r"(ස්තූති|ස්තුති|ගත්තා|හරි|thank|got it|நன்றி|எடுத்த)", transcript, re.IGNORECASE)
+    ):
+        threading.Thread(target=complete_autonomous_pickup, args=(False,), daemon=True).start()
+        effects["pickup_completed"] = True
+
     mp3_bytes = synthesize_male_voice_mp3(reply_text, lang=lang) if reply_text else b""
     audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
 
     with STATE_LOCK:
+        ROBOT_STATE["last_interaction_ts"] = time.time()
         if ROBOT_STATE["mode"] != "MOVING":
             ROBOT_STATE["mode"] = "SPEAKING" if reply_text else "LISTENING"
         ROBOT_STATE["emotion"] = ai_result.get("emotion", "happy")
@@ -1194,8 +1260,181 @@ def api_menu_upload():
     return jsonify({"ok": True, "url": f"/static/uploads/{fname}"})
 
 
+def complete_autonomous_pickup(timed_out: bool = False) -> None:
+    """Complete food pickup at table, mark order completed, thank customer, and autonomously return to Kitchen."""
+    with STATE_LOCK:
+        ap = ROBOT_STATE["autopilot"]
+        oid = ap.get("active_order_id")
+        ap["active_order_id"] = None
+        ap["pickup_deadline"] = 0.0
+        ap["pickup_remaining_sec"] = 0
+        lang = ROBOT_STATE.get("last_lang", "si")
+
+    if oid:
+        orders = load_orders()
+        for o in orders:
+            if str(o.get("id")) == str(oid):
+                o["status"] = "completed"
+                lang = o.get("lang", lang)
+                break
+        save_orders(orders)
+
+    farewell = {
+        "si": "බොහොම ස්තූතියි! රසවත් ආහාර වේලක් වේවා! මම දැන් නැවත කුස්සිය වෙත යනවා.",
+        "ta": "மிக்க நன்றி! இனிய உணவாக அமையட்டும்! நான் இப்போது சமையலறைக்கு திரும்புகிறேன்.",
+        "en": "Thank you very much! Enjoy your meal! I am returning to the kitchen now.",
+    }.get(lang, "බොහොම ස්තූතියි! මම දැන් නැවත කුස්සිය වෙත යනවා.")
+    push_robot_speech(farewell, lang=lang, emotion="happy")
+
+    if ROBOT_STATE["autopilot"].get("auto_return_kitchen", True):
+        with STATE_LOCK:
+            ROBOT_STATE["autopilot"]["phase"] = "RETURNING_KITCHEN"
+            ROBOT_STATE["autopilot"]["destination"] = "Kitchen"
+
+        def _back_at_kitchen(_dest: str):
+            with STATE_LOCK:
+                if ROBOT_STATE["autopilot"]["phase"] == "RETURNING_KITCHEN":
+                    ROBOT_STATE["autopilot"]["phase"] = "STANDBY"
+
+        run_station_route("Kitchen", on_arrived=_back_at_kitchen)
+    else:
+        with STATE_LOCK:
+            ROBOT_STATE["autopilot"]["phase"] = "STANDBY"
+
+
+def start_autonomous_delivery(order: dict) -> None:
+    """Autonomously plan A* path to order's table, dodge obstacles, announce arrival, and start pickup countdown."""
+    oid = order.get("id")
+    table = order.get("table", "Table 1")
+    lang = order.get("lang", "si")
+    wait_sec = int(ROBOT_STATE["autopilot"].get("pickup_wait_sec", 20))
+
+    orders = load_orders()
+    for o in orders:
+        if str(o.get("id")) == str(oid):
+            o["status"] = "delivering"
+            break
+    save_orders(orders)
+
+    with STATE_LOCK:
+        ap = ROBOT_STATE["autopilot"]
+        ap["phase"] = "DELIVERING"
+        ap["active_order_id"] = oid
+        ap["destination"] = table
+        ap["pickup_deadline"] = 0.0
+
+    depart_msg = {
+        "si": f"{table} ඇණවුම සූදානම්! මම දැන් ස්වයංක්‍රීයව {table} වෙත කෑම රැගෙන යනවා.",
+        "ta": f"{table} ஆர்டர் தயார்! நான் இப்போது தானாகவே {table} நோக்கி உணவை எடுத்துச் செல்கிறேன்.",
+        "en": f"Order for {table} is ready! Autonomously navigating to {table} now.",
+    }.get(lang, f"මම දැන් {table} වෙත කෑම රැගෙන යනවා.")
+    push_robot_speech(depart_msg, lang=lang, emotion="excited")
+
+    def _arrived_at_table(_dest: str):
+        with STATE_LOCK:
+            ap2 = ROBOT_STATE["autopilot"]
+            ap2["phase"] = "AWAITING_PICKUP"
+            ap2["pickup_deadline"] = time.time() + wait_sec
+            ap2["pickup_remaining_sec"] = wait_sec
+        arrive_msg = {
+            "si": f"{table}, ඔබේ කෑම ඇණවුම මම රැගෙන ආවා! කරුණාකර ආහාර ලබාගෙන 'ස්තූතියි' කියන්න.",
+            "ta": f"{table}, உங்கள் உணவை எடுத்து வந்துள்ளேன்! உணவை எடுத்துக்கொண்டு நன்றி சொல்லுங்கள்.",
+            "en": f"{table}, your food has arrived! Please pick up your plates and say thank you.",
+        }.get(lang, f"{table}, ඔබේ කෑම ඇණවුම ලබාගන්න.")
+        push_robot_speech(arrive_msg, lang=lang, emotion="excited")
+
+    run_station_route(table, on_arrived=_arrived_at_table)
+
+
+def autopilot_daemon_loop() -> None:
+    """1Hz Central Self-Controlling Autonomous Mission Scheduler (Order Queue + Table Calls + Auto-Patrol)."""
+    while True:
+        time.sleep(1.0)
+        try:
+            with STATE_LOCK:
+                ap = ROBOT_STATE["autopilot"]
+                enabled = bool(ap.get("enabled", True))
+                phase = ap.get("phase", "STANDBY")
+                deadline = float(ap.get("pickup_deadline", 0.0))
+                auto_patrol = bool(ap.get("auto_patrol", False))
+                last_talk = float(ROBOT_STATE.get("last_interaction_ts", 0.0))
+
+            if not enabled:
+                continue
+
+            # 1. Check if food pickup wait timer finished at table
+            if phase == "AWAITING_PICKUP" and deadline > 0 and time.time() >= deadline:
+                complete_autonomous_pickup(timed_out=True)
+                continue
+
+            # 2. When STANDBY (or PATROLLING without customer talking), check pending autonomous missions!
+            talking_recently = (time.time() - last_talk) < 12.0
+            if phase == "PATROLLING" and talking_recently:
+                NAV_ENGINE.stop_navigation()
+                with STATE_LOCK:
+                    ROBOT_STATE["autopilot"]["phase"] = "STANDBY"
+                continue
+
+            if phase in ("STANDBY", "PATROLLING") and not talking_recently:
+                # Priority A: Any order marked 'ready' in Kitchen or via Webhook -> Auto-deliver immediately!
+                orders = load_orders()
+                ready_orders = [o for o in reversed(orders) if o.get("status") == "ready"]
+                if ready_orders:
+                    start_autonomous_delivery(ready_orders[0])
+                    continue
+
+                # Priority B: Any customer table call queued via /api/webhook/call_robot
+                if CALL_QUEUE:
+                    target_tbl = CALL_QUEUE.pop(0)
+                    with STATE_LOCK:
+                        ROBOT_STATE["autopilot"]["phase"] = "DELIVERING"
+                        ROBOT_STATE["autopilot"]["destination"] = target_tbl
+
+                    def _greet_called_table(dest: str):
+                        with STATE_LOCK:
+                            ROBOT_STATE["autopilot"]["phase"] = "STANDBY"
+                            ROBOT_STATE["last_interaction_ts"] = time.time()
+                        push_robot_speech(
+                            f"ආයුබෝවන් {dest}! මම රොබෝ සිරි. ඔබේ ඇණවුම මට කටහඬින් කියන්න.",
+                            lang="si",
+                            emotion="excited",
+                        )
+
+                    run_station_route(target_tbl, on_arrived=_greet_called_table)
+                    continue
+
+                # Priority C: Autonomous Table 1..8 Patrol when idle
+                if auto_patrol and phase == "STANDBY" and time.time() >= ap.get("next_patrol_ts", 0.0):
+                    idx = int(ap.get("patrol_index", 0)) % 8
+                    patrol_tbl = f"Table {idx + 1}"
+                    with STATE_LOCK:
+                        ROBOT_STATE["autopilot"]["patrol_index"] = (idx + 1) % 8
+                        ROBOT_STATE["autopilot"]["phase"] = "PATROLLING"
+                        ROBOT_STATE["autopilot"]["destination"] = patrol_tbl
+
+                    def _patrol_dwell(_dest: str):
+                        with STATE_LOCK:
+                            ROBOT_STATE["autopilot"]["phase"] = "STANDBY"
+                            ROBOT_STATE["autopilot"]["next_patrol_ts"] = time.time() + 10.0
+
+                    run_station_route(patrol_tbl, on_arrived=_patrol_dwell)
+        except Exception:
+            pass
+
+
+_AUTOPILOT_STARTED = False
+
+
+def ensure_autopilot_started() -> None:
+    global _AUTOPILOT_STARTED
+    if not _AUTOPILOT_STARTED:
+        _AUTOPILOT_STARTED = True
+        threading.Thread(target=autopilot_daemon_loop, daemon=True).start()
+
+
 @app.route("/api/orders", methods=["GET", "POST"])
 def api_orders():
+    ensure_autopilot_started()
     if request.method == "GET":
         return jsonify(load_orders())
 
@@ -1210,19 +1449,32 @@ def api_orders():
     total = new_order["total"]
 
     confirm_phrases = {
-        "si": f"ස්තූතියි! {table} ඇණවුම කුස්සියට යැව්වා. මුළු මුදල රුපියල් {total} යි.",
-        "ta": f"நன்றி! {table} ஆர்டர் சமையலறைக்கு அனுப்பப்பட்டது. மொத்தம் {total} ரூபாய்.",
-        "en": f"Thank you! Your order for {table} has been sent to the kitchen. Total is {total} rupees.",
+        "si": f"ස්තූතියි! {table} ඇණවුම කුස්සියට යැව්වා. මුළු මුදල රුපියල් {total} යි. කෑම සූදානම් වූ සැනින් මම රැගෙන එන්නම්!",
+        "ta": f"நன்றி! {table} ஆர்டர் சமையலறைக்கு அனுப்பப்பட்டது. மொத்தம் {total} ரூபாய். உணவு தயாரானதும் நான் கொண்டு வருகிறேன்!",
+        "en": f"Thank you! Your order for {table} has been sent to the kitchen. Total is {total} rupees. I will bring it automatically once ready!",
     }
     spoken = confirm_phrases.get(lang, confirm_phrases["si"])
     mp3_bytes = synthesize_male_voice_mp3(spoken, lang=lang)
     audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+
+    # Autonomous Return-to-Kitchen after taking order at a table
+    if ROBOT_STATE["autopilot"].get("enabled", True) and ROBOT_STATE["autopilot"].get("auto_return_kitchen", True):
+        def _delayed_return():
+            time.sleep(4.2)
+            with STATE_LOCK:
+                if ROBOT_STATE["autopilot"]["phase"] == "STANDBY":
+                    ROBOT_STATE["autopilot"]["phase"] = "RETURNING_KITCHEN"
+                    ROBOT_STATE["autopilot"]["destination"] = "Kitchen"
+            run_station_route("Kitchen", on_arrived=lambda _d: ROBOT_STATE["autopilot"].update({"phase": "STANDBY"}))
+
+        threading.Thread(target=_delayed_return, daemon=True).start()
 
     return jsonify({"ok": True, "order": new_order, "spoken": spoken, "audio_b64": audio_b64})
 
 
 @app.route("/api/orders/<order_id>/status", methods=["POST"])
 def api_order_status(order_id: str):
+    ensure_autopilot_started()
     body = request.get_json(silent=True) or {}
     new_status = body.get("status", "preparing")
     dispatch_robot = bool(body.get("dispatch_robot", False))
@@ -1235,32 +1487,131 @@ def api_order_status(order_id: str):
             break
     save_orders(orders)
 
-    if target_order and dispatch_robot:
-        table = target_order.get("table", "Table 1")
-        lang = target_order.get("lang", "si")
-        run_station_route(table)
-        announce_map = {
-            "si": f"{table} ඇණවුම සූදානම්! මම දැන් ඔබේ කෑම රැගෙන එනවා.",
-            "ta": f"{table} ஆர்டர் தயார்! நான் இப்போது உங்கள் உணவை எடுத்து வருகிறேன்.",
-            "en": f"Order for {table} is ready! I am delivering your food now.",
-        }
-        msg = announce_map.get(lang, announce_map["si"])
-        mp3_bytes = synthesize_male_voice_mp3(msg, lang=lang)
-        with STATE_LOCK:
-            ROBOT_STATE["outbound_queue"].append({
-                "type": "speak",
-                "text": msg,
-                "lang": lang,
-                "audio_b64": base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else "",
-            })
+    # When Autopilot is ON and order becomes 'ready', or dispatch_robot=True, launch full autonomous delivery!
+    if target_order and (dispatch_robot or (new_status == "ready" and ROBOT_STATE["autopilot"].get("enabled", True))):
+        if ROBOT_STATE["autopilot"]["phase"] in ("STANDBY", "PATROLLING"):
+            start_autonomous_delivery(target_order)
 
-    return jsonify({"ok": True, "orders": orders})
+    return jsonify({"ok": True, "orders": load_orders()})
+
+
+# ---------------------------------------------------------------------------
+# AUTONOMOUS WEBHOOKS & ROS-COMPATIBLE NAVIGATION / OBSTACLE APIS
+# ---------------------------------------------------------------------------
+
+@app.route("/api/webhook/order", methods=["POST"])
+def api_webhook_order():
+    """
+    Universal Order Webhook connecting any External Ordering System / POS / QR App
+    directly to Robot Siri's Autonomous Routing Controller.
+    Payload: {"table": "Table 3", "items": [{"name": "Chicken Kottu", "price": 900, "qty": 1}], "status": "pending"|"ready"}
+    """
+    ensure_autopilot_started()
+    body = request.get_json(silent=True) or {}
+    table = (body.get("table") or "Table 1").strip()
+    if table.isdigit():
+        table = f"Table {table}"
+    items = body.get("items") or []
+    if not items:
+        return jsonify({"ok": False, "error": "items array required"}), 400
+    lang = body.get("lang") or "si"
+    new_order = create_order_record(table=table, items=items, lang=lang, notes=body.get("notes") or "")
+
+    initial_status = (body.get("status") or "pending").lower()
+    if initial_status == "ready" or body.get("auto_deliver"):
+        orders = load_orders()
+        for o in orders:
+            if o["id"] == new_order["id"]:
+                o["status"] = "ready"
+                new_order = o
+                break
+        save_orders(orders)
+        if ROBOT_STATE["autopilot"].get("enabled", True) and ROBOT_STATE["autopilot"]["phase"] in ("STANDBY", "PATROLLING"):
+            start_autonomous_delivery(new_order)
+
+    return jsonify({"ok": True, "order": new_order, "autopilot_phase": ROBOT_STATE["autopilot"]["phase"]})
+
+
+@app.route("/api/webhook/call_robot", methods=["POST"])
+def api_webhook_call_robot():
+    """Webhook to summon Robot Siri autonomously to any table (Table 1 .. Table 8)."""
+    ensure_autopilot_started()
+    body = request.get_json(silent=True) or {}
+    table = (body.get("table") or "Table 1").strip()
+    if table.isdigit():
+        table = f"Table {table}"
+    if table not in CALL_QUEUE:
+        CALL_QUEUE.append(table)
+    return jsonify({"ok": True, "queued_table": table, "queue_length": len(CALL_QUEUE)})
+
+
+@app.route("/api/nav/map", methods=["GET"])
+def api_nav_map():
+    return jsonify(NAV_ENGINE.snapshot())
+
+
+@app.route("/api/nav/sensor", methods=["POST"])
+def api_nav_sensor():
+    """Receive 3-zone (Left/Center/Right) obstacle clearances from Phone Camera Vision or ESP32 Ultrasonic/LiDAR."""
+    body = request.get_json(silent=True) or {}
+    sens = NAV_ENGINE.update_sensor_zones(
+        left_clear=body.get("left_clear", 1.0),
+        center_clear=body.get("center_clear", 1.0),
+        right_clear=body.get("right_clear", 1.0),
+        center_cm=body.get("center_cm", 200),
+    )
+    with STATE_LOCK:
+        ROBOT_STATE["autopilot"]["obstacle_blocked"] = sens["center_clear"] < 0.42 or sens["center_cm"] < 45
+    return jsonify({"ok": True, "sensors": sens, "nav_status": NAV_ENGINE.nav_status})
+
+
+@app.route("/api/nav/obstacle", methods=["POST"])
+def api_nav_obstacle():
+    """Place or clear dynamic obstacles on the 24x16 map to test/trigger real-time A* obstacle avoidance."""
+    body = request.get_json(silent=True) or {}
+    if body.get("clear"):
+        NAV_ENGINE.clear_obstacles()
+    elif "x" in body and "y" in body:
+        NAV_ENGINE.add_dynamic_obstacle(int(body["x"]), int(body["y"]), ttl_sec=float(body.get("ttl", 30.0)))
+    return jsonify({"ok": True, "nav": NAV_ENGINE.snapshot()})
+
+
+@app.route("/api/autopilot/config", methods=["GET", "POST"])
+def api_autopilot_config():
+    ensure_autopilot_started()
+    if request.method == "POST":
+        body = request.get_json(silent=True) or {}
+        with STATE_LOCK:
+            ap = ROBOT_STATE["autopilot"]
+            for k in ("enabled", "auto_patrol", "auto_return_kitchen", "pickup_wait_sec"):
+                if k in body:
+                    ap[k] = body[k]
+            if not ap["enabled"]:
+                NAV_ENGINE.stop_navigation()
+                ap["phase"] = "MANUAL_HOLD"
+            elif ap["phase"] == "MANUAL_HOLD":
+                ap["phase"] = "STANDBY"
+        save_settings({
+            "autopilot_enabled": ROBOT_STATE["autopilot"]["enabled"],
+            "auto_patrol": ROBOT_STATE["autopilot"]["auto_patrol"],
+            "auto_return_kitchen": ROBOT_STATE["autopilot"]["auto_return_kitchen"],
+            "pickup_wait_sec": ROBOT_STATE["autopilot"]["pickup_wait_sec"],
+        })
+    return jsonify({"ok": True, "autopilot": ROBOT_STATE["autopilot"]})
+
+
+@app.route("/api/autopilot/pickup_done", methods=["POST"])
+def api_autopilot_pickup_done():
+    threading.Thread(target=complete_autonomous_pickup, args=(False,), daemon=True).start()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/motor/<cmd_name>", methods=["POST", "GET"])
 def api_motor(cmd_name: str):
     if cmd_name not in ("forward", "backward", "left", "right", "stop"):
         return jsonify({"ok": False, "error": "Invalid motor command"}), 400
+    if cmd_name == "stop":
+        NAV_ENGINE.stop_navigation()
     body = request.get_json(silent=True) or {}
     return jsonify(execute_motor_command(cmd_name, speed=body.get("speed")))
 
@@ -1285,6 +1636,7 @@ def api_motor_maneuver():
         ],
     }
     if kind == "stop":
+        NAV_ENGINE.stop_navigation()
         return jsonify(execute_motor_command("stop"))
     seq = sequences.get(kind)
     if not seq:
@@ -1295,18 +1647,13 @@ def api_motor_maneuver():
 
 @app.route("/api/admin/remote_ui", methods=["POST"])
 def api_admin_remote_ui():
-    """Push remote UI action from Admin directly to the Robot Phone Head (e.g., open_menu, close_menu, set_table)."""
     body = request.get_json(silent=True) or {}
     action = (body.get("action") or "").strip()
     value = (body.get("value") or "").strip()
     with STATE_LOCK:
         if action == "set_table" and value:
             ROBOT_STATE["active_table"] = value
-        ROBOT_STATE["outbound_queue"].append({
-            "type": "ui",
-            "action": action,
-            "value": value,
-        })
+        ROBOT_STATE["outbound_queue"].append({"type": "ui", "action": action, "value": value})
     return jsonify({"ok": True, "action": action, "value": value})
 
 
@@ -1329,21 +1676,15 @@ def api_stations():
 
 @app.route("/api/stations/go", methods=["POST"])
 def api_stations_go():
+    ensure_autopilot_started()
     body = request.get_json(silent=True) or {}
     station = (body.get("station") or "").strip()
     if not station:
         return jsonify({"ok": False, "error": "Station required"}), 400
     res = run_station_route(station)
     if body.get("announce", True):
-        msg = f"Heading to {station} now." if ROBOT_STATE.get("last_lang") == "en" else f"මම දැන් {station} වෙත යනවා."
-        mp3_bytes = synthesize_male_voice_mp3(msg, lang="en" if ROBOT_STATE.get("last_lang") == "en" else "si")
-        with STATE_LOCK:
-            ROBOT_STATE["outbound_queue"].append({
-                "type": "speak",
-                "text": msg,
-                "lang": "en" if ROBOT_STATE.get("last_lang") == "en" else "si",
-                "audio_b64": base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else "",
-            })
+        msg = f"Heading to {station} now." if ROBOT_STATE.get("last_lang") == "en" else f"මම දැන් ස්වයංක්‍රීයව {station} වෙත යනවා."
+        push_robot_speech(msg, lang="en" if ROBOT_STATE.get("last_lang") == "en" else "si", emotion="curious")
     return jsonify(res)
 
 
@@ -1366,6 +1707,7 @@ if __name__ == "__main__":
     load_menu()
     load_settings()
     detect_esp32_bridge()
+    ensure_autopilot_started()
 
     https_port = int(os.environ.get("SIRI_HTTPS_PORT", "5443"))
     http_port = int(os.environ.get("SIRI_HTTP_PORT", "5480"))
@@ -1383,10 +1725,11 @@ if __name__ == "__main__":
     if ssl_ctx:
         threading.Thread(target=_run_http_mirror, args=(http_port,), daemon=True).start()
         print(f"\n=======================================================")
-        print(f" ROBOT SIRI 100% FULL VOICE CONTROL SERVER ONLINE!")
-        print(f" [Phone Robot Head - Full Voice]: https://0.0.0.0:{https_port}/")
-        print(f" [Kitchen Voice KDS]:             https://0.0.0.0:{https_port}/kitchen")
-        print(f" [Admin Voice Command Suite]:     https://0.0.0.0:{https_port}/admin")
+        print(f" ROBOT SIRI 100% AUTONOMOUS + FULL VOICE SERVER ONLINE!")
+        print(f" [Phone Robot Head - Live AI]: https://0.0.0.0:{https_port}/")
+        print(f" [Kitchen Display (KDS)]:      https://0.0.0.0:{https_port}/kitchen")
+        print(f" [Admin & 2D Nav Radar Suite]: https://0.0.0.0:{https_port}/admin")
+        print(f" [External Order Webhook]:     https://0.0.0.0:{https_port}/api/webhook/order")
         print(f"=======================================================\n")
         app.run(host="0.0.0.0", port=https_port, ssl_context=ssl_ctx, threaded=True, use_reloader=False)
     else:

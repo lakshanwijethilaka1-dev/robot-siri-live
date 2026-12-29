@@ -110,9 +110,9 @@
       <div class="brand-icon">🍳</div>
       <div>
         <div>SIRIDEVI HOTEL — KITCHEN DISPLAY</div>
-        <div style="font-size:0.72rem;color:var(--cyan-soft);">Live Orders & Robot Siri Table Dispatch</div>
+        <div id="kdsAutopilotNote" style="font-size:0.72rem;color:#34d399;font-weight:700;">🤖 Full Autopilot ON — "✅ Ready" එබූ සැනින් රොබෝ ස්වයංක්‍රීයවම මේසයට ගොස් ආපසු පැමිණේ</div>
       </div>
-      <span class="status-pill"><span class="status-dot"></span>Live Sync</span>
+      <span id="kdsApPill" class="status-pill"><span class="status-dot"></span>AUTOPILOT: STANDBY</span>
     </div>
 
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -142,16 +142,16 @@
       <div class="kpi-card">
         <div>
           <div style="font-size:0.76rem;color:var(--text-muted);">READY / DELIVERING</div>
-          <div style="font-size:0.82rem;color:#34d399;">Robot Dispatch</div>
+          <div style="font-size:0.82rem;color:#34d399;">Auto-Dispatch Queue</div>
         </div>
         <div id="kpiReady" class="kpi-num" style="color:#34d399;">0</div>
       </div>
       <div class="kpi-card">
         <div>
-          <div style="font-size:0.76rem;color:var(--text-muted);">ROBOT STATUS</div>
-          <div id="kpiRobotTarget" style="font-size:0.82rem;color:var(--text-main);">Standby</div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">AUTOPILOT MISSION</div>
+          <div id="kpiRobotTarget" style="font-size:0.82rem;color:var(--text-main);">Standby at Kitchen</div>
         </div>
-        <div id="kpiRobotMode" class="kpi-num" style="font-size:1.1rem;">IDLE</div>
+        <div id="kpiRobotMode" class="kpi-num" style="font-size:1.02rem;">IDLE</div>
       </div>
     </section>
 
@@ -215,8 +215,17 @@
         const orders = await ordRes.json();
         const st = await stRes.json();
 
-        document.getElementById('kpiRobotMode').textContent = st.mode || 'IDLE';
-        document.getElementById('kpiRobotTarget').textContent = st.moving_target ? `Moving → ${st.moving_target}` : `At ${st.active_table || 'Station'}`;
+        const ap = st.autopilot || {};
+        const nav = st.nav || {};
+        document.getElementById('kpiRobotMode').textContent = nav.nav_status === 'AVOIDING_OBSTACLE' ? 'DODGING' : (ap.phase || st.mode || 'IDLE');
+        if (ap.phase === 'AWAITING_PICKUP') {
+          document.getElementById('kpiRobotTarget').textContent = `🍽️ ${ap.destination} Pickup (${ap.pickup_remaining_sec || 0}s)`;
+        } else if (ap.phase === 'DELIVERING' || ap.phase === 'RETURNING_KITCHEN' || ap.phase === 'PATROLLING') {
+          document.getElementById('kpiRobotTarget').textContent = `A* Nav → ${ap.destination || st.moving_target || 'Kitchen'}`;
+        } else {
+          document.getElementById('kpiRobotTarget').textContent = ap.enabled ? '🤖 Autopilot Standby' : '🕹️ Manual Mode';
+        }
+        document.getElementById('kdsApPill').innerHTML = `<span class="status-dot"></span>${ap.enabled ? ('AUTO: ' + (ap.phase || 'STANDBY')) : 'MANUAL'}`;
 
         let hasNew = false;
         orders.forEach(o => {
@@ -292,7 +301,7 @@
               <button class="btn btn-cyan" style="flex:1;" onclick="updateOrder('${o.id}', 'preparing', false)">🍳 Start Cooking</button>
             ` : ''}
             ${(o.status === 'pending' || o.status === 'preparing') ? `
-              <button class="btn" style="flex:1;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="updateOrder('${o.id}', 'ready', false)">✅ Ready</button>
+              <button class="btn" style="flex:1;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="updateOrder('${o.id}', 'ready', false)">✅ Ready (Auto-Deliver)</button>
             ` : ''}
             ${(o.status !== 'completed') ? `
               <button class="btn btn-cyan" style="width:100%;" onclick="updateOrder('${o.id}', 'delivering', true)">
