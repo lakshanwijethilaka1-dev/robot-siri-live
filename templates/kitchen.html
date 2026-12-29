@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siridevi Hotel — Kitchen Display System (KDS)</title>
+  <meta name="description" content="Real-time Kitchen Order & Robot Dispatch Display for Siridevi Hotel" />
+  <link rel="stylesheet" href="/static/siri_theme.css" />
+  <style>
+    .kds-wrap {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 14px;
+      padding: 13px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .kpi-num {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: var(--cyan);
+    }
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .orders-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .order-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .order-card.status-pending {
+      border-color: rgba(245, 158, 11, 0.65);
+      box-shadow: 0 0 22px rgba(245, 158, 11, 0.14);
+    }
+    .order-card.status-preparing {
+      border-color: var(--border-cyan);
+      box-shadow: 0 0 22px rgba(0, 229, 255, 0.14);
+    }
+    .order-card.status-ready {
+      border-color: rgba(16, 185, 129, 0.7);
+      box-shadow: 0 0 22px rgba(16, 185, 129, 0.16);
+    }
+    .status-tag {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .tag-pending { background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(245,158,11,0.45); }
+    .tag-preparing { background: rgba(0,229,255,0.16); color: #7ef4ff; border: 1px solid var(--border-cyan); }
+    .tag-ready { background: rgba(16,185,129,0.18); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.45); }
+    .tag-delivering { background: rgba(56,189,248,0.2); color: #bae6fd; border: 1px solid #38bdf8; }
+    .tag-completed { background: rgba(148,163,184,0.14); color: #94a3b8; border: 1px solid rgba(148,163,184,0.25); }
+
+    .item-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.15);
+      font-size: 0.9rem;
+    }
+    .item-qty {
+      display: inline-grid;
+      place-items: center;
+      min-width: 28px;
+      height: 26px;
+      padding: 0 6px;
+      border-radius: 7px;
+      background: rgba(0, 229, 255, 0.16);
+      color: var(--cyan);
+      font-weight: 800;
+      margin-right: 9px;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">🍳</div>
+      <div>
+        <div>SIRIDEVI HOTEL — KITCHEN DISPLAY</div>
+        <div style="font-size:0.72rem;color:var(--cyan-soft);">Live Orders & Robot Siri Table Dispatch</div>
+      </div>
+      <span class="status-pill"><span class="status-dot"></span>Live Sync</span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button class="btn" onclick="callRobotToKitchen()">🤖 Call Robot to Kitchen</button>
+      <a href="/" class="btn" style="text-decoration:none;">📱 Robot Face</a>
+      <a href="/admin" class="btn" style="text-decoration:none;">⚙️ Admin</a>
+    </div>
+  </header>
+
+  <main class="kds-wrap">
+    <section class="kpi-row">
+      <div class="kpi-card">
+        <div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">NEW ORDERS</div>
+          <div style="font-size:0.82rem;color:#fcd34d;">Awaiting Kitchen</div>
+        </div>
+        <div id="kpiPending" class="kpi-num" style="color:#fcd34d;">0</div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">COOKING</div>
+          <div style="font-size:0.82rem;color:var(--cyan);">In Preparation</div>
+        </div>
+        <div id="kpiPreparing" class="kpi-num">0</div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">READY / DELIVERING</div>
+          <div style="font-size:0.82rem;color:#34d399;">Robot Dispatch</div>
+        </div>
+        <div id="kpiReady" class="kpi-num" style="color:#34d399;">0</div>
+      </div>
+      <div class="kpi-card">
+        <div>
+          <div style="font-size:0.76rem;color:var(--text-muted);">ROBOT STATUS</div>
+          <div id="kpiRobotTarget" style="font-size:0.82rem;color:var(--text-main);">Standby</div>
+        </div>
+        <div id="kpiRobotMode" class="kpi-num" style="font-size:1.1rem;">IDLE</div>
+      </div>
+    </section>
+
+    <div class="filter-row">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;" id="filterTabs">
+        <button class="btn btn-cyan" data-filter="active" onclick="setFilter('active')">🔥 Active Orders</button>
+        <button class="btn" data-filter="pending" onclick="setFilter('pending')">⏳ New</button>
+        <button class="btn" data-filter="preparing" onclick="setFilter('preparing')">🍳 Cooking</button>
+        <button class="btn" data-filter="ready" onclick="setFilter('ready')">✅ Ready</button>
+        <button class="btn" data-filter="completed" onclick="setFilter('completed')">📦 Completed</button>
+      </div>
+      <button id="soundToggleBtn" class="btn" onclick="toggleSound()">🔔 Sound Alert: ON</button>
+    </div>
+
+    <section id="ordersGrid" class="orders-grid"></section>
+  </main>
+
+  <script>
+    let ORDERS = [];
+    let FILTER = 'active';
+    let SOUND_ON = true;
+    let knownOrderIds = new Set();
+    let firstLoad = true;
+
+    function playKitchenBell() {
+      if (!SOUND_ON) return;
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [880, 1174].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.22, ctx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.45);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + idx * 0.16);
+          osc.stop(ctx.currentTime + idx * 0.16 + 0.46);
+        });
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      SOUND_ON = !SOUND_ON;
+      document.getElementById('soundToggleBtn').textContent = `🔔 Sound Alert: ${SOUND_ON ? 'ON' : 'OFF'}`;
+      if (SOUND_ON) playKitchenBell();
+    }
+
+    function setFilter(f) {
+      FILTER = f;
+      document.querySelectorAll('#filterTabs .btn').forEach(b => {
+        b.classList.toggle('btn-cyan', b.dataset.filter === f);
+      });
+      renderOrders();
+    }
+
+    async function pollOrders() {
+      try {
+        const [ordRes, stRes] = await Promise.all([fetch('/api/orders'), fetch('/api/state')]);
+        const orders = await ordRes.json();
+        const st = await stRes.json();
+
+        document.getElementById('kpiRobotMode').textContent = st.mode || 'IDLE';
+        document.getElementById('kpiRobotTarget').textContent = st.moving_target ? `Moving → ${st.moving_target}` : `At ${st.active_table || 'Station'}`;
+
+        let hasNew = false;
+        orders.forEach(o => {
+          if (!knownOrderIds.has(o.id)) {
+            knownOrderIds.add(o.id);
+            if (!firstLoad) hasNew = true;
+          }
+        });
+        firstLoad = false;
+        if (hasNew) playKitchenBell();
+
+        ORDERS = orders;
+        renderOrders();
+      } catch (e) {}
+    }
+
+    function renderOrders() {
+      const pending = ORDERS.filter(o => o.status === 'pending').length;
+      const preparing = ORDERS.filter(o => o.status === 'preparing').length;
+      const ready = ORDERS.filter(o => o.status === 'ready' || o.status === 'delivering').length;
+
+      document.getElementById('kpiPending').textContent = pending;
+      document.getElementById('kpiPreparing').textContent = preparing;
+      document.getElementById('kpiReady').textContent = ready;
+
+      const list = ORDERS.filter(o => {
+        if (FILTER === 'active') return o.status !== 'completed';
+        return o.status === FILTER;
+      });
+
+      const grid = document.getElementById('ordersGrid');
+      if (!list.length) {
+        grid.innerHTML = `<div class="panel" style="grid-column:1/-1;text-align:center;padding:42px;color:var(--text-muted);">
+          දැනට ඇණවුම් නොමැත (No orders in this queue). Robot Siri හරහා එන ඇණවුම් සජීවීව මෙහි පෙන්වයි.
+        </div>`;
+        return;
+      }
+
+      const langBadge = { si: 'සිංහල', ta: 'தமிழ்', en: 'English' };
+
+      grid.innerHTML = list.map(o => `
+        <article class="order-card status-${o.status}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+            <div>
+              <div style="font-size:1.12rem;font-weight:800;color:#f8fafc;">🪑 ${o.table}</div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">${o.id} • ${o.created_at || ''} • ${langBadge[o.lang] || 'සිංහල'}</div>
+            </div>
+            <span class="status-tag tag-${o.status}">${o.status}</span>
+          </div>
+
+          <div>
+            ${(o.items || []).map(it => `
+              <div class="item-line">
+                <div>
+                  <span class="item-qty">×${it.qty || 1}</span>
+                  <strong>${it.name_si || it.name}</strong>
+                  <span style="font-size:0.76rem;color:var(--text-muted);display:block;margin-left:38px;">${it.name}</span>
+                </div>
+                <span style="font-weight:700;color:var(--cyan-soft);">Rs. ${(it.price || 0) * (it.qty || 1)}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          ${o.notes ? `<div style="font-size:0.8rem;color:#fcd34d;background:rgba(245,158,11,0.1);padding:7px 10px;border-radius:8px;">📝 ${o.notes}</div>` : ''}
+
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px;">
+            <span style="font-size:0.8rem;color:var(--text-muted);">Total Bill</span>
+            <strong style="font-size:1.05rem;color:var(--cyan);">LKR ${o.total || 0}</strong>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:7px;margin-top:auto;">
+            ${o.status === 'pending' ? `
+              <button class="btn btn-cyan" style="flex:1;" onclick="updateOrder('${o.id}', 'preparing', false)">🍳 Start Cooking</button>
+            ` : ''}
+            ${(o.status === 'pending' || o.status === 'preparing') ? `
+              <button class="btn" style="flex:1;border-color:rgba(16,185,129,0.55);color:#6ee7b7;" onclick="updateOrder('${o.id}', 'ready', false)">✅ Ready</button>
+            ` : ''}
+            ${(o.status !== 'completed') ? `
+              <button class="btn btn-cyan" style="width:100%;" onclick="updateOrder('${o.id}', 'delivering', true)">
+                🚀 Send Robot Siri to ${o.table}
+              </button>
+            ` : ''}
+            ${(o.status === 'ready' || o.status === 'delivering') ? `
+              <button class="btn" style="width:100%;" onclick="updateOrder('${o.id}', 'completed', false)">✔️ Mark Delivered</button>
+            ` : ''}
+          </div>
+        </article>
+      `).join('');
+    }
+
+    async function updateOrder(orderId, status, dispatchRobot) {
+      await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, dispatch_robot: dispatchRobot })
+      });
+      pollOrders();
+    }
+
+    async function callRobotToKitchen() {
+      await fetch('/api/stations/go', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ station: 'Kitchen', announce: true })
+      });
+      pollOrders();
+    }
+
+    pollOrders();
+    setInterval(pollOrders, 2200);
+  </script>
+</body>
+</html>

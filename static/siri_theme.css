@@ -1,0 +1,234 @@
+/* Robot Siri Live - Unified Futuristic Dark-Cyan Design System */
+:root {
+  --bg-deep: #060a12;
+  --bg-panel: rgba(13, 20, 34, 0.88);
+  --bg-card: rgba(18, 28, 46, 0.92);
+  --bg-elevated: #162238;
+  --border-subtle: rgba(56, 189, 248, 0.18);
+  --border-cyan: rgba(0, 229, 255, 0.52);
+  --cyan: #00e5ff;
+  --cyan-soft: #38bdf8;
+  --cyan-dim: rgba(0, 229, 255, 0.14);
+  --emerald: #10b981;
+  --amber: #f59e0b;
+  --danger: #ef4444;
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --shadow-cyan: 0 0 26px rgba(0, 229, 255, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  background: radial-gradient(circle at 50% 15%, #0d1b2e 0%, var(--bg-deep) 70%);
+  color: var(--text-main);
+  font-family: 'Inter', 'Noto Sans Sinhala', 'Noto Sans Tamil', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: rgba(8, 13, 24, 0.92);
+  border-bottom: 1px solid var(--border-subtle);
+  backdrop-filter: blur(14px);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.01em;
+}
+
+.brand-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #16263f, #0b1322);
+  border: 1px solid var(--border-cyan);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.28);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  backdrop-filter: blur(12px);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-main);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.btn:hover {
+  border-color: var(--border-cyan);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-cyan {
+  background: linear-gradient(135deg, #00c6ff, #0088cc);
+  color: #03111c;
+  border-color: #38e8ff;
+  font-weight: 700;
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.28);
+}
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.55);
+}
+
+.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.28);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.35);
+}
+
+/* Futuristic Robot Siri Animated Head */
+.robot-head-wrap {
+  position: relative;
+  width: min(300px, 68vw);
+  aspect-ratio: 1 / 0.92;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 0 36px rgba(0, 229, 255, 0.25));
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.robot-head-wrap.speaking {
+  filter: drop-shadow(0 0 46px rgba(0, 229, 255, 0.48));
+}
+
+.robot-head-wrap.listening {
+  filter: drop-shadow(0 0 44px rgba(56, 189, 248, 0.52));
+}
+
+.mode-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 7px;
+}
+
+.mode-chip {
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text-muted);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  transition: all 0.2s ease;
+}
+
+.mode-chip.active {
+  background: rgba(0, 229, 255, 0.18);
+  color: #7ef4ff;
+  border-color: var(--cyan);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.4);
+}
+
+.badge-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: var(--cyan-dim);
+  color: var(--cyan);
+  border: 1px solid var(--border-cyan);
+}
+
+.input-field {
+  width: 100%;
+  background: rgba(9, 15, 26, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 0.9rem;
+  color: var(--text-main);
+  outline: none;
+}
+
+.input-field:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.16);
+}
+
+/* Scrollbar polish */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(10, 16, 28, 0.5);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.3);
+  border-radius: 999px;
+}
