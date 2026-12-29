@@ -63,21 +63,33 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
         const data = await res.json();
         if (onActionDone) onActionDone(data);
         if (data && data.audio_b64) {
-          setLabel('🔊 ' + (data.reply || 'Speaking...').slice(0, 26), true);
-          const audio = new Audio('data:audio/mp3;base64,' + data.audio_b64);
+          setLabel('🔊 ' + (data.reply || 'කතා කරයි...').slice(0, 26), true);
+          const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+          const audio = new Audio(`data:${mime};base64,${data.audio_b64}`);
+          if (audioCtx && audioCtx.state === 'running') {
+            try {
+              const src = audioCtx.createMediaElementSource(audio);
+              const bass = audioCtx.createBiquadFilter();
+              bass.type = 'lowshelf';
+              bass.frequency.value = 175;
+              bass.gain.value = 5.0;
+              src.connect(bass);
+              bass.connect(audioCtx.destination);
+            } catch (e) {}
+          }
           audio.onended = () => {
             busy = false;
-            setLabel(handsFree ? '🎙️ Gemini Voice: LISTENING' : '🎤 Voice Command', handsFree);
+            setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
           };
           audio.onerror = audio.onended;
           await audio.play().catch(audio.onended);
         } else {
           busy = false;
-          setLabel(handsFree ? '🎙️ Gemini Voice: LISTENING' : '🎤 Voice Command', handsFree);
+          setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
         }
       } catch (e) {
         busy = false;
-        setLabel(handsFree ? '🎙️ Gemini Voice: LISTENING' : '🎤 Voice Command', handsFree);
+        setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
       }
     };
     startTs = Date.now();

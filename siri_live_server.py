@@ -33,11 +33,14 @@ from urllib.parse import urlparse
 
 from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 from siri_nav_core import AutonomousNavigator
-
-try:
-    import edge_tts
-except ImportError:
-    edge_tts = None
+from siri_voice_engine import (
+    STRICT_MALE_VOICES,
+    enforce_male_voice_id,
+    get_voice_engine_diagnostics,
+    normalize_male_pitch,
+    normalize_speech_rate,
+    synthesize_guaranteed_male_voice,
+)
 
 try:
     from google import genai
@@ -141,18 +144,15 @@ LATEST_CAMERA_FRAME = {
     "ts": 0.0,
 }
 
-MALE_VOICES = {
-    "si": "si-LK-SameeraNeural",
-    "ta": "ta-LK-KumarNeural",
-    "en": "en-US-GuyNeural",
-}
+MALE_VOICES = dict(STRICT_MALE_VOICES)
 
 DEFAULT_SETTINGS = {
     "motor_speed": 180,
     "esp32_ip": "",
     "gemini_thinking_budget": 30,
-    "speech_rate": "+8%",
-    "speech_pitch": "-3Hz",
+    "speech_rate": "+6%",
+    "speech_pitch": "-10Hz",
+    "robot_voice_fx": True,
     "volume": 1.0,
     "camera_stream": True,
     "hands_free_live": True,
@@ -164,7 +164,7 @@ DEFAULT_SETTINGS = {
     "pickup_wait_sec": 20,
     "voice_si": "si-LK-SameeraNeural",
     "voice_ta": "ta-LK-KumarNeural",
-    "voice_en": "en-US-GuyNeural",
+    "voice_en": "en-US-ChristopherNeural",
     "hotel_name": "SIRIDEVI HOTEL",
     "robot_name": "Robot Siri",
     "whatsapp_number": "94768886814",
@@ -201,6 +201,22 @@ def load_gemini_api_key() -> str:
     return ""
 
 
+def _sanitize_male_settings(cfg: dict) -> dict:
+    """Strictly sanitize voice settings so female voices or high pitches can NEVER be active."""
+    out = {**DEFAULT_SETTINGS, **cfg}
+    out["voice_si"] = enforce_male_voice_id("si", out.get("voice_si"))
+    out["voice_ta"] = enforce_male_voice_id("ta", out.get("voice_ta"))
+    out["voice_en"] = enforce_male_voice_id("en", out.get("voice_en"))
+    # Upgrade legacy gentle '-3Hz' to crisp Male Robot '-10Hz' automatically
+    raw_pitch = str(out.get("speech_pitch") or "-10Hz").strip()
+    if raw_pitch == "-3Hz":
+        raw_pitch = "-10Hz"
+    out["speech_pitch"] = normalize_male_pitch(raw_pitch)
+    out["speech_rate"] = normalize_speech_rate(str(out.get("speech_rate") or "+6%"))
+    out["robot_voice_fx"] = out.get("robot_voice_fx", True) is not False
+    return out
+
+
 def load_settings() -> dict:
     if SETTINGS_FILE.is_file():
         try:
@@ -209,19 +225,21 @@ def load_settings() -> dict:
             if cached and cached[0] == mtime:
                 return dict(cached[1])  # type: ignore[arg-type]
             data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            merged = {**DEFAULT_SETTINGS, **data}
+            merged = _sanitize_male_settings(data)
             _RAM_JSON_CACHE["settings"] = (mtime, merged)
             return dict(merged)
         except Exception:
             pass
-    SETTINGS_FILE.write_text(json.dumps(DEFAULT_SETTINGS, indent=2), encoding="utf-8")
-    _RAM_JSON_CACHE["settings"] = (SETTINGS_FILE.stat().st_mtime_ns, dict(DEFAULT_SETTINGS))
-    return dict(DEFAULT_SETTINGS)
+    clean_defaults = _sanitize_male_settings({})
+    SETTINGS_FILE.write_text(json.dumps(clean_defaults, indent=2), encoding="utf-8")
+    _RAM_JSON_CACHE["settings"] = (SETTINGS_FILE.stat().st_mtime_ns, dict(clean_defaults))
+    return dict(clean_defaults)
 
 
 def save_settings(new_data: dict) -> dict:
     current = load_settings()
     current.update(new_data)
+    current = _sanitize_male_settings(current)
     SETTINGS_FILE.write_text(json.dumps(current, indent=2), encoding="utf-8")
     _RAM_JSON_CACHE["settings"] = (SETTINGS_FILE.stat().st_mtime_ns, dict(current))
     notify_live_stream()
@@ -704,18 +722,40 @@ NAV_ENGINE = AutonomousNavigator(execute_motor_command)
 CALL_QUEUE: list[str] = []
 
 
+def synthesize_male_voice_audio(text: str, lang: str = "si") -> tuple[bytes, str, str]:
+    """Synthesize guaranteed Male Robot Voice (Tier 1 Edge Male -> Tier 2 Gemini Charon Male -> Tier 3 espeak-ng +m3)."""
+    settings = load_settings()
+    client = _get_persistent_genai_client(load_gemini_api_key())
+    return synthesize_guaranteed_male_voice(
+        text=text,
+        lang=lang,
+        settings=settings,
+        cache_dir=TTS_CACHE_DIR,
+        genai_client=client,
+    )
+
+
+def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
+    audio_bytes, _mime, _engine = synthesize_male_voice_audio(text, lang=lang)
+    return audio_bytes
+
+
 def push_robot_speech(text: str, lang: str = "si", emotion: str = "excited") -> str:
-    mp3_bytes = synthesize_male_voice_mp3(text, lang=lang)
-    b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+    audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(text, lang=lang)
+    b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
     with STATE_LOCK:
         ROBOT_STATE["last_reply"] = text
         ROBOT_STATE["last_lang"] = lang
         ROBOT_STATE["emotion"] = emotion
+        ROBOT_STATE["last_voice_engine"] = engine_used
         ROBOT_STATE["outbound_queue"].append({
             "type": "speak",
             "text": text,
             "lang": lang,
+            "emotion": emotion,
             "audio_b64": b64,
+            "audio_mime": audio_mime,
+            "voice_engine": engine_used,
         })
     notify_live_stream()
     return b64
@@ -744,6 +784,7 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
             if ROBOT_STATE.get("moving_target") == dest:
                 ROBOT_STATE["mode"] = "IDLE"
                 ROBOT_STATE["moving_target"] = None
+        notify_live_stream()
         if on_arrived:
             on_arrived(dest)
 
@@ -769,6 +810,7 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
         on_blocked_voice=_on_nav_blocked,
         taught_steps=taught_steps,
     )
+    notify_live_stream()
     return {
         "ok": True,
         "station": matched_name,
@@ -777,46 +819,6 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
         "taught_steps": nav_res.get("taught_steps", 0),
         "path": nav_res.get("path", []),
     }
-
-
-def synthesize_male_voice_mp3(text: str, lang: str = "si") -> bytes:
-    clean_text = re.sub(r"[*_#`~]+", "", (text or "").strip())
-    if not clean_text or edge_tts is None:
-        return b""
-    settings = load_settings()
-    voice_map = {
-        "si": settings.get("voice_si", MALE_VOICES["si"]),
-        "ta": settings.get("voice_ta", MALE_VOICES["ta"]),
-        "en": settings.get("voice_en", MALE_VOICES["en"]),
-    }
-    voice = voice_map.get(lang, MALE_VOICES["en"])
-    rate = settings.get("speech_rate", "+5%")
-    pitch = settings.get("speech_pitch", "-3Hz")
-
-    cache_key = hashlib.sha256(f"{voice}|{rate}|{pitch}|{clean_text}".encode("utf-8")).hexdigest()[:24]
-    cache_path = TTS_CACHE_DIR / f"{cache_key}.mp3"
-    if cache_path.is_file() and cache_path.stat().st_size > 200:
-        return cache_path.read_bytes()
-
-    async def _gen():
-        comm = edge_tts.Communicate(clean_text, voice=voice, rate=rate, pitch=pitch)
-        await comm.save(str(cache_path))
-
-    try:
-        asyncio.run(_gen())
-        if cache_path.is_file():
-            return cache_path.read_bytes()
-    except Exception:
-        try:
-            async def _gen_plain():
-                comm = edge_tts.Communicate(clean_text, voice=voice)
-                await comm.save(str(cache_path))
-            asyncio.run(_gen_plain())
-            if cache_path.is_file():
-                return cache_path.read_bytes()
-        except Exception:
-            pass
-    return b""
 
 
 def detect_script_language(text: str) -> str:
@@ -1639,8 +1641,9 @@ def api_live_interact():
         threading.Thread(target=complete_autonomous_pickup, args=(False,), daemon=True).start()
         effects["pickup_completed"] = True
 
-    mp3_bytes = synthesize_male_voice_mp3(reply_text, lang=lang) if reply_text else b""
-    audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+    audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(reply_text, lang=lang) if reply_text else (b"", "audio/mpeg", "empty")
+    audio_b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
+    cur_settings = load_settings()
 
     with STATE_LOCK:
         ROBOT_STATE["last_interaction_ts"] = time.time()
@@ -1650,6 +1653,7 @@ def api_live_interact():
         ROBOT_STATE["last_transcript"] = transcript
         ROBOT_STATE["last_reply"] = reply_text
         ROBOT_STATE["last_lang"] = lang
+        ROBOT_STATE["last_voice_engine"] = engine_used
         if transcript:
             ROBOT_STATE["chat_history"].append({
                 "role": "Voice (" + surface.split("_")[0].title() + ")",
@@ -1683,6 +1687,9 @@ def api_live_interact():
         "effects": effects,
         "teaching_station": ROBOT_STATE.get("teaching_station"),
         "audio_b64": audio_b64,
+        "audio_mime": audio_mime,
+        "voice_engine": engine_used,
+        "robot_voice_fx": cur_settings.get("robot_voice_fx", True) is not False,
     })
 
 
@@ -1693,12 +1700,13 @@ def api_announce():
     if not text:
         return jsonify({"ok": False, "error": "Empty text"}), 400
     lang = body.get("lang") or detect_script_language(text)
-    mp3_bytes = synthesize_male_voice_mp3(text, lang=lang)
-    audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+    audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(text, lang=lang)
+    audio_b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
 
     with STATE_LOCK:
         ROBOT_STATE["last_reply"] = text
         ROBOT_STATE["last_lang"] = lang
+        ROBOT_STATE["last_voice_engine"] = engine_used
         ROBOT_STATE["chat_history"].append({
             "role": "Robot Siri",
             "text": text,
@@ -1710,9 +1718,59 @@ def api_announce():
             "text": text,
             "lang": lang,
             "audio_b64": audio_b64,
+            "audio_mime": audio_mime,
+            "voice_engine": engine_used,
         })
     notify_live_stream()
-    return jsonify({"ok": True, "lang": lang, "audio_b64": audio_b64})
+    return jsonify({"ok": True, "lang": lang, "audio_b64": audio_b64, "audio_mime": audio_mime, "voice_engine": engine_used})
+
+
+@app.route("/api/voice/status", methods=["GET"])
+def api_voice_status():
+    """Return live Male Robot Voice Engine diagnostics so Admin can verify 100% Male TTS readiness."""
+    diag = get_voice_engine_diagnostics(load_settings(), has_gemini_key=bool(load_gemini_api_key()))
+    diag["last_voice_engine"] = ROBOT_STATE.get("last_voice_engine", "ready")
+    return jsonify({"ok": True, "voice": diag})
+
+
+@app.route("/api/voice/test", methods=["POST"])
+def api_voice_test():
+    """Synthesize and test Male Robot Voice in Sinhala, Tamil, or English (plays on Admin & optionally Robot Head)."""
+    body = request.get_json(silent=True) or {}
+    lang = (body.get("lang") or "si").strip().lower()
+    if lang not in ("si", "ta", "en"):
+        lang = "si"
+    samples = {
+        "si": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. මගේ පිරිමි රොබෝ කටහඬ දැන් සාර්ථකව ක්‍රියාත්මකයි.",
+        "ta": "வணக்கம்! நான் சிறிதேவி ஹோட்டலின் ரோபோ சிரி. எனது ஆண் ரோபோ குரல் இப்போது தயாராக உள்ளது.",
+        "en": "Hello! I am Robot Siri at Siridevi Hotel. My male robot voice is active and ready to serve you.",
+    }
+    text = (body.get("text") or samples[lang]).strip()
+    audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(text, lang=lang)
+    audio_b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
+
+    if body.get("broadcast_head", True) and audio_b64:
+        with STATE_LOCK:
+            ROBOT_STATE["outbound_queue"].append({
+                "type": "speak",
+                "text": text,
+                "lang": lang,
+                "emotion": "excited",
+                "audio_b64": audio_b64,
+                "audio_mime": audio_mime,
+                "voice_engine": engine_used,
+            })
+        notify_live_stream()
+
+    return jsonify({
+        "ok": bool(audio_b64),
+        "lang": lang,
+        "text": text,
+        "audio_b64": audio_b64,
+        "audio_mime": audio_mime,
+        "voice_engine": engine_used,
+        "robot_voice_fx": load_settings().get("robot_voice_fx", True) is not False,
+    })
 
 
 @app.route("/api/menu", methods=["GET", "POST"])
@@ -1972,8 +2030,8 @@ def api_orders():
         "en": f"Thank you! Your order for {table} has been sent to the kitchen. Total is {total} rupees. I will bring it automatically once ready!",
     }
     spoken = confirm_phrases.get(lang, confirm_phrases["si"])
-    mp3_bytes = synthesize_male_voice_mp3(spoken, lang=lang)
-    audio_b64 = base64.b64encode(mp3_bytes).decode("ascii") if mp3_bytes else ""
+    audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(spoken, lang=lang)
+    audio_b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
 
     # Autonomous Return-to-Kitchen after taking order at a table
     if ROBOT_STATE["autopilot"].get("enabled", True) and ROBOT_STATE["autopilot"].get("auto_return_kitchen", True):
@@ -1987,7 +2045,7 @@ def api_orders():
 
         threading.Thread(target=_delayed_return, daemon=True).start()
 
-    return jsonify({"ok": True, "order": new_order, "spoken": spoken, "audio_b64": audio_b64})
+    return jsonify({"ok": True, "order": new_order, "spoken": spoken, "audio_b64": audio_b64, "audio_mime": audio_mime, "voice_engine": engine_used})
 
 
 @app.route("/api/orders/<order_id>/status", methods=["POST"])

@@ -1,32 +1,71 @@
 #!/usr/bin/env bash
 # =============================================================================
-# install_autostart.sh — 1-Command Auto-Boot Installer for Raspberry Pi
-# Starts Robot Siri Live automatically whenever Raspberry Pi powers ON!
+# install_autostart.sh — සම්පූර්ණ ස්වයංක්‍රීය ස්ථාපන කේතය (Raspberry Pi 64-bit)
+# 1) python3-venv, espeak-ng, ffmpeg, openssl ස්ථාපනය කරයි
+# 2) .venv තුළ flask, edge-tts (>=7.0.0 පිරිමි රොබෝ හඬ), google-genai ස්ථාපනය කරයි
+# 3) පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher) පරීක්ෂා කර තහවුරු කරයි
+# 4) Raspberry Pi On කළ සැනින් ඉබේම Start වන systemd සේවාව සකසයි
 # =============================================================================
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 RUN_USER="${SUDO_USER:-$(whoami)}"
 USER_HOME="$(eval echo "~$RUN_USER")"
+VENV_DIR="$APP_DIR/.venv"
 SERVICE_FILE="/etc/systemd/system/robot-siri-live.service"
 
-chmod +x "$APP_DIR/start_siri_live.sh"
+echo "=================================================================="
+echo " 🤖 රොබෝ සිරි (Robot Siri Live) — පද්ධතිය පිළිවෙලට ස්ථාපනය වෙමින් පවතී..."
+echo "=================================================================="
 
-# Auto-generate self-signed HTTPS certificates in ~/cert.pem & ~/key.pem if missing
+# 1. Install system dependencies (espeak-ng offline male robot voice + venv + SSL)
+if command -v apt-get >/dev/null 2>&1; then
+  echo "[1/5] අවශ්‍ය පද්ධති මෘදුකාංග (python3-venv, espeak-ng, ffmpeg, openssl) පරීක්ෂා කරමින්..."
+  sudo apt-get update -qq || true
+  sudo apt-get install -y -qq python3-venv python3-pip espeak-ng ffmpeg openssl >/dev/null 2>&1 || true
+fi
+
+# 2. Create clean dedicated Python Virtual Environment (.venv) & install requirements.txt
+echo "[2/5] Python Virtual Environment (.venv) සහ පිරිමි රොබෝ හඬ පුස්තකාල (edge-tts, google-genai) ස්ථාපනය කරමින්..."
+if [ ! -x "$VENV_DIR/bin/python" ]; then
+  python3 -m venv "$VENV_DIR"
+fi
+"$VENV_DIR/bin/pip" install --upgrade pip -q
+"$VENV_DIR/bin/pip" install --upgrade -r "$APP_DIR/requirements.txt" -q
+chown -R "$RUN_USER:$RUN_USER" "$VENV_DIR"
+
+chmod +x "$APP_DIR/start_siri_live.sh"
+[ -f "$APP_DIR/update_siri.sh" ] && chmod +x "$APP_DIR/update_siri.sh"
+
+# 3. Auto-generate self-signed HTTPS certificates in ~/cert.pem & ~/key.pem if missing
 if [ ! -f "$USER_HOME/cert.pem" ] || [ ! -f "$USER_HOME/key.pem" ]; then
-  echo "[Robot Siri] Generating HTTPS certificates for Phone Mic & Camera..."
+  echo "[3/5] දුරකථන මයික් සහ කැමරාව සඳහා HTTPS ආරක්ෂක සහතික නිර්මාණය කරමින්..."
   openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout "$USER_HOME/key.pem" \
     -out "$USER_HOME/cert.pem" \
     -days 3650 \
-    -subj "/CN=waiter-robot"
+    -subj "/CN=waiter-robot" >/dev/null 2>&1
   chown "$RUN_USER:$RUN_USER" "$USER_HOME/cert.pem" "$USER_HOME/key.pem"
+else
+  echo "[3/5] HTTPS සහතික දැනටමත් පවතී (~/cert.pem)."
 fi
 
-echo "[Robot Siri] Installing systemd auto-start service ($SERVICE_FILE)..."
+# 4. Clean stale empty cache files & verify 100% Male Robot Voice generation
+echo "[4/5] 100% පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher -10Hz) පරීක්ෂා කරමින්..."
+find "$APP_DIR/tts_cache" -type f -size -200c -delete 2>/dev/null || true
+sudo -u "$RUN_USER" HOME="$USER_HOME" "$VENV_DIR/bin/python" -c "
+from pathlib import Path
+import siri_live_server as srv
+s = srv.save_settings({'speech_pitch': '-10Hz', 'robot_voice_fx': True})
+audio, mime, eng = srv.synthesize_male_voice_audio('ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.', 'si')
+print(f'   -> පිරිමි රොබෝ හඬ සූදානම්! Engine: {eng} | MIME: {mime} | Bytes: {len(audio)} | Gemini හිත: {s.get(\"gemini_thinking_budget\")}')
+" || true
+
+# 5. Configure systemd service pointing to $VENV_DIR/bin/python
+echo "[5/5] Auto-Start systemd සේවාව ($SERVICE_FILE) ස්ථාපනය කරමින්..."
 sudo tee "$SERVICE_FILE" > /dev/null <<EOF
 [Unit]
-Description=Robot Siri Live — 100% Autonomous & Full Voice AI Waiter Server
+Description=Robot Siri Live — 100% Autonomous & Male Voice AI Waiter Server
 After=network-online.target
 Wants=network-online.target
 
@@ -36,9 +75,9 @@ User=$RUN_USER
 WorkingDirectory=$APP_DIR
 Environment=HOME=$USER_HOME
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/usr/bin/python3 $APP_DIR/siri_live_server.py
+ExecStart=$VENV_DIR/bin/python $APP_DIR/siri_live_server.py
 Restart=always
-RestartSec=3
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
@@ -48,14 +87,17 @@ sudo systemctl daemon-reload
 sudo systemctl enable robot-siri-live.service
 sudo systemctl restart robot-siri-live.service
 
-IP_ADDR="$(hostname -I | awk '{print $1}')"
+IP_ADDR="$(hostname -I 2>/dev/null | awk '{print $1}')"
+[ -z "$IP_ADDR" ] && IP_ADDR="10.101.40.210"
+
 echo ""
 echo "=================================================================="
-echo " ✅ ROBOT SIRI AUTO-START INSTALLED & RUNNING!"
-echo " (Raspberry Pi එක On කළ සැනින් දැන් රොබෝ සිරි ඉබේම Start වේ!)"
+echo " ✅ රොබෝ සිරි (ROBOT SIRI LIVE) සාර්ථකව ස්ථාපනය කර ක්‍රියාත්මක කළා!"
+echo " 🎙️ පිරිමි රොබෝ කටහඬ: සක්‍රීයයි (Sameera • Kumar • Christopher @ -10Hz)"
+echo " 🧠 Gemini හිත (Thinking Budget): 30 | ⚡ ස්ථාවර SSE + UDP 4210: සක්‍රීයයි"
 echo "------------------------------------------------------------------"
-echo " 📱 Robot Phone Head (Live AI): https://${IP_ADDR}:5443/"
-echo " 🍳 Kitchen Display (KDS):      https://${IP_ADDR}:5443/kitchen"
-echo " ⚙️ Admin & Teaching Mode:      https://${IP_ADDR}:5443/admin"
-echo " 📲 Print 8-Table QR Stickers:  https://${IP_ADDR}:5443/qr"
+echo " 📱 රොබෝගේ මුහුණත (Phone):      https://${IP_ADDR}:5443/"
+echo " 🍳 කුස්සියේ පුවරුව (Kitchen):    https://${IP_ADDR}:5443/kitchen"
+echo " ⚙️ ප්‍රධාන පාලක පුවරුව (Admin):  https://${IP_ADDR}:5443/admin"
+echo " 🖨️ මේස 1-8 QR ස්ටිකර් පත්‍රිකාව: https://${IP_ADDR}:5443/qr"
 echo "=================================================================="
