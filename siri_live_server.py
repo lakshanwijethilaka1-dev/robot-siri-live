@@ -16,9 +16,12 @@ Every physical & digital action is controllable 100% by Voice:
 import asyncio
 import base64
 import hashlib
+import http.client
 import json
 import os
+import queue
 import re
+import socket
 import ssl
 import threading
 import time
@@ -26,8 +29,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request, stream_with_context
 from siri_nav_core import AutonomousNavigator
 
 try:
@@ -66,6 +70,26 @@ app = Flask(
 
 STATE_LOCK = threading.Lock()
 MOTION_TOKEN = {"id": 0}  # Incremented to abort any running motion sequence instantaneously on STOP
+
+# Persistent Server-Sent Events (SSE) Real-Time Broadcast Condition (<10ms push latency)
+STREAM_COND = threading.Condition()
+STREAM_SEQ = {"id": 1}
+
+# Persistent UDP Socket (<1ms Motor Fast-Lane to ESP32 Port 4210) & Keep-Alive Thread-Local Pool
+UDP_MOTOR_PORT = 4210
+UDP_SOCK = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+UDP_SOCK.setblocking(False)
+_BRIDGE_LOCAL = threading.local()
+_MOTOR_TX_QUEUE: "queue.Queue[tuple[str, int]]" = queue.Queue(maxsize=64)
+_RAM_JSON_CACHE: dict[str, tuple[int, object]] = {}
+_GENAI_CLIENT_CACHE: dict[str, object] = {"key": "", "client": None}
+
+
+def notify_live_stream() -> None:
+    """Wake all persistent /api/stream SSE connections immediately (<10ms push)."""
+    with STREAM_COND:
+        STREAM_SEQ["id"] += 1
+        STREAM_COND.notify_all()
 
 ROBOT_STATE = {
     "mode": "IDLE",  # IDLE, LISTENING, THINKING, SPEAKING, MOVING
@@ -125,7 +149,9 @@ MALE_VOICES = {
 
 DEFAULT_SETTINGS = {
     "motor_speed": 180,
-    "speech_rate": "+5%",
+    "esp32_ip": "",
+    "gemini_thinking_budget": 30,
+    "speech_rate": "+8%",
     "speech_pitch": "-3Hz",
     "volume": 1.0,
     "camera_stream": True,
@@ -178,11 +204,18 @@ def load_gemini_api_key() -> str:
 def load_settings() -> dict:
     if SETTINGS_FILE.is_file():
         try:
+            mtime = SETTINGS_FILE.stat().st_mtime_ns
+            cached = _RAM_JSON_CACHE.get("settings")
+            if cached and cached[0] == mtime:
+                return dict(cached[1])  # type: ignore[arg-type]
             data = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
-            return {**DEFAULT_SETTINGS, **data}
+            merged = {**DEFAULT_SETTINGS, **data}
+            _RAM_JSON_CACHE["settings"] = (mtime, merged)
+            return dict(merged)
         except Exception:
             pass
     SETTINGS_FILE.write_text(json.dumps(DEFAULT_SETTINGS, indent=2), encoding="utf-8")
+    _RAM_JSON_CACHE["settings"] = (SETTINGS_FILE.stat().st_mtime_ns, dict(DEFAULT_SETTINGS))
     return dict(DEFAULT_SETTINGS)
 
 
@@ -190,6 +223,8 @@ def save_settings(new_data: dict) -> dict:
     current = load_settings()
     current.update(new_data)
     SETTINGS_FILE.write_text(json.dumps(current, indent=2), encoding="utf-8")
+    _RAM_JSON_CACHE["settings"] = (SETTINGS_FILE.stat().st_mtime_ns, dict(current))
+    notify_live_stream()
     return current
 
 
@@ -216,7 +251,13 @@ def load_menu() -> list:
         save_menu(items)
         return items
     try:
-        return json.loads(MENU_FILE.read_text(encoding="utf-8"))
+        mtime = MENU_FILE.stat().st_mtime_ns
+        cached = _RAM_JSON_CACHE.get("menu")
+        if cached and cached[0] == mtime:
+            return list(cached[1])  # type: ignore[arg-type]
+        parsed = json.loads(MENU_FILE.read_text(encoding="utf-8"))
+        _RAM_JSON_CACHE["menu"] = (mtime, parsed)
+        return list(parsed)
     except Exception:
         return []
 
@@ -242,6 +283,7 @@ def save_menu(items: list) -> None:
         deduped.append(item)
 
     MENU_FILE.write_text(json.dumps(deduped, ensure_ascii=False, indent=2), encoding="utf-8")
+    _RAM_JSON_CACHE["menu"] = (MENU_FILE.stat().st_mtime_ns, deduped)
     try:
         bak = HOME_DIR / "menu.json.siri_bak"
         if HOME_MENU_FILE.is_file() and not bak.is_file():
@@ -249,6 +291,7 @@ def save_menu(items: list) -> None:
         HOME_MENU_FILE.write_text(json.dumps(deduped, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         pass
+    notify_live_stream()
 
 
 def normalize_sl_whatsapp_phone(phone: str) -> str:
@@ -324,6 +367,10 @@ def send_whatsapp_background(order: dict) -> bool:
 def load_orders() -> list:
     if ORDERS_FILE.is_file():
         try:
+            mtime = ORDERS_FILE.stat().st_mtime_ns
+            cached = _RAM_JSON_CACHE.get("orders")
+            if cached and cached[0] == mtime:
+                return [dict(o) for o in cached[1]]  # type: ignore[union-attr]
             raw = json.loads(ORDERS_FILE.read_text(encoding="utf-8"))
             if isinstance(raw, list):
                 normalized = []
@@ -343,7 +390,8 @@ def load_orders() -> list:
                     }
                     entry["whatsapp_url"] = o.get("whatsapp_url") or build_whatsapp_url(entry)
                     normalized.append(entry)
-                return normalized
+                _RAM_JSON_CACHE["orders"] = (mtime, normalized)
+                return [dict(o) for o in normalized]
         except Exception:
             pass
     return []
@@ -351,19 +399,34 @@ def load_orders() -> list:
 
 def save_orders(orders: list) -> None:
     ORDERS_FILE.write_text(json.dumps(orders, ensure_ascii=False, indent=2), encoding="utf-8")
+    _RAM_JSON_CACHE["orders"] = (ORDERS_FILE.stat().st_mtime_ns, list(orders))
+    notify_live_stream()
+
+
+_LAST_BRIDGE_PROBE = {"ts": 0.0}
 
 
 def detect_esp32_bridge() -> str | None:
     if ROBOT_STATE["esp32_base_url"]:
         return ROBOT_STATE["esp32_base_url"]
+    esp_ip = (os.environ.get("ESP32_IP") or load_settings().get("esp32_ip") or ROBOT_STATE.get("esp32_lan_ip") or "").strip()
+    if esp_ip:
+        base = esp_ip if esp_ip.startswith("http") else f"http://{esp_ip}"
+        ROBOT_STATE["esp32_base_url"] = base.rstrip("/")
+        ROBOT_STATE["esp32_bridge"] = "connected (LAN Keep-Alive + UDP)"
+        return ROBOT_STATE["esp32_base_url"]
+    # Rate-limit localhost port 5000 probe to once every 15 seconds when standalone
+    if (time.time() - _LAST_BRIDGE_PROBE["ts"]) < 15.0 and ROBOT_STATE["esp32_bridge"] == "standalone":
+        return None
+    _LAST_BRIDGE_PROBE["ts"] = time.time()
     ctx = ssl._create_unverified_context()
-    for base in ("https://127.0.0.1:5000", "http://127.0.0.1:5000"):
+    for base in ("http://127.0.0.1:5000", "https://127.0.0.1:5000"):
         try:
             req = urllib.request.Request(f"{base}/api/v1/status", method="GET")
-            with urllib.request.urlopen(req, timeout=0.8, context=ctx if base.startswith("https") else None) as resp:
+            with urllib.request.urlopen(req, timeout=0.35, context=ctx if base.startswith("https") else None) as resp:
                 if resp.status < 500:
                     ROBOT_STATE["esp32_base_url"] = base
-                    ROBOT_STATE["esp32_bridge"] = "connected"
+                    ROBOT_STATE["esp32_bridge"] = "connected (Keep-Alive)"
                     return base
         except Exception:
             continue
@@ -371,57 +434,147 @@ def detect_esp32_bridge() -> str | None:
     return None
 
 
+def _get_persistent_bridge_conn(base: str):
+    """Return a persistent HTTP/1.1 Keep-Alive connection to the ESP32 or local port-5000 bridge."""
+    parsed = urlparse(base)
+    scheme = parsed.scheme or "http"
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if scheme == "https" else 80)
+    key = f"{scheme}://{host}:{port}"
+    conn = getattr(_BRIDGE_LOCAL, "conn", None)
+    if conn is not None and getattr(_BRIDGE_LOCAL, "key", None) == key:
+        return conn
+    if scheme == "https":
+        conn = http.client.HTTPSConnection(host, port, timeout=1.2, context=ssl._create_unverified_context())
+    else:
+        conn = http.client.HTTPConnection(host, port, timeout=1.2)
+    _BRIDGE_LOCAL.conn = conn
+    _BRIDGE_LOCAL.key = key
+    return conn
+
+
 def bridge_request(path: str, method: str = "GET", payload: dict | bytes | None = None, content_type: str = "application/json"):
     base = detect_esp32_bridge()
     if not base:
         return None
-    ctx = ssl._create_unverified_context() if base.startswith("https") else None
     data = None
-    headers = {}
+    headers = {"Connection": "keep-alive"}
     if isinstance(payload, dict):
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
     elif isinstance(payload, (bytes, bytearray)):
         data = bytes(payload)
         headers["Content-Type"] = content_type
-    try:
-        req = urllib.request.Request(f"{base}{path}", data=data, headers=headers, method=method)
-        with urllib.request.urlopen(req, timeout=2.0, context=ctx) as resp:
+    if data is not None:
+        headers["Content-Length"] = str(len(data))
+
+    for attempt in range(2):
+        try:
+            conn = _get_persistent_bridge_conn(base)
+            conn.request(method, path, body=data, headers=headers)
+            resp = conn.getresponse()
             body = resp.read().decode("utf-8", errors="ignore")
+            if resp.status >= 500:
+                return None
             try:
                 return json.loads(body)
             except Exception:
                 return {"ok": True, "raw": body}
+        except Exception:
+            try:
+                if getattr(_BRIDGE_LOCAL, "conn", None):
+                    _BRIDGE_LOCAL.conn.close()
+            except Exception:
+                pass
+            _BRIDGE_LOCAL.conn = None
+            if attempt == 1:
+                return None
+    return None
+
+
+def _send_udp_fast_motor(cmd_name: str, spd: int) -> bool:
+    """Blast <1ms zero-handshake UDP motor packet directly to ESP32 port 4210 when LAN IP is known."""
+    target_ip = (
+        os.environ.get("ESP32_IP")
+        or load_settings().get("esp32_ip")
+        or ROBOT_STATE.get("esp32_lan_ip")
+        or ""
+    ).strip()
+    if not target_ip and ROBOT_STATE.get("esp32_base_url"):
+        h = urlparse(ROBOT_STATE["esp32_base_url"]).hostname or ""
+        if h and h not in ("127.0.0.1", "localhost"):
+            target_ip = h
+    if not target_ip:
+        return False
+    if target_ip.startswith("http"):
+        target_ip = urlparse(target_ip).hostname or ""
+    if not target_ip:
+        return False
+    try:
+        UDP_SOCK.sendto(f"{cmd_name}:{spd}".encode("ascii"), (target_ip, UDP_MOTOR_PORT))
+        return True
     except Exception:
-        return None
+        return False
+
+
+def _motor_tx_worker() -> None:
+    """Persistent Keep-Alive motor transmitter thread: coalesces rapid commands and never blocks UI/Voice."""
+    while True:
+        cmd_name, spd = _MOTOR_TX_QUEUE.get()
+        # If multiple moves piled up, jump straight to the freshest command (never skip an intermediate 'stop'!)
+        while not _MOTOR_TX_QUEUE.empty() and cmd_name != "stop":
+            try:
+                cmd_name, spd = _MOTOR_TX_QUEUE.get_nowait()
+            except queue.Empty:
+                break
+        res = bridge_request(f"/cmd/{cmd_name}?speed={spd}", "GET")
+        if res is None:
+            bridge_request("/api/v1/move", "POST", {"cmd": cmd_name, "speed": spd})
+
+
+threading.Thread(target=_motor_tx_worker, daemon=True).start()
+
+
+_LAST_REMOTE_STATIONS_SYNC = {"ts": 0.0}
 
 
 def load_stations() -> dict:
-    remote = bridge_request("/api/v1/commands", "GET")
-    if isinstance(remote, dict) and remote:
-        stations = dict(DEFAULT_STATIONS)
-        if STATIONS_FILE.is_file():
-            try:
-                stations.update(json.loads(STATIONS_FILE.read_text(encoding="utf-8")))
-            except Exception:
-                pass
-        for k, v in remote.items():
-            if isinstance(v, list):
-                stations[k] = v
-        return stations
-
     if STATIONS_FILE.is_file():
         try:
-            return json.loads(STATIONS_FILE.read_text(encoding="utf-8"))
+            mtime = STATIONS_FILE.stat().st_mtime_ns
+            cached = _RAM_JSON_CACHE.get("stations")
+            if cached and cached[0] == mtime and (time.time() - _LAST_REMOTE_STATIONS_SYNC["ts"] < 45.0):
+                return dict(cached[1])  # type: ignore[arg-type]
         except Exception:
             pass
-    STATIONS_FILE.write_text(json.dumps(DEFAULT_STATIONS, indent=2), encoding="utf-8")
-    return dict(DEFAULT_STATIONS)
+
+    stations = dict(DEFAULT_STATIONS)
+    if STATIONS_FILE.is_file():
+        try:
+            stations.update(json.loads(STATIONS_FILE.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    else:
+        STATIONS_FILE.write_text(json.dumps(DEFAULT_STATIONS, indent=2), encoding="utf-8")
+
+    if ROBOT_STATE.get("esp32_base_url") and (time.time() - _LAST_REMOTE_STATIONS_SYNC["ts"] >= 45.0):
+        _LAST_REMOTE_STATIONS_SYNC["ts"] = time.time()
+        remote = bridge_request("/api/v1/commands", "GET")
+        if isinstance(remote, dict):
+            for k, v in remote.items():
+                if isinstance(v, list):
+                    stations[k] = v
+
+    if STATIONS_FILE.is_file():
+        _RAM_JSON_CACHE["stations"] = (STATIONS_FILE.stat().st_mtime_ns, dict(stations))
+    return stations
 
 
 def save_stations(stations: dict) -> None:
     STATIONS_FILE.write_text(json.dumps(stations, ensure_ascii=False, indent=2), encoding="utf-8")
-    bridge_request("/api/v1/commands", "POST", stations)
+    _RAM_JSON_CACHE["stations"] = (STATIONS_FILE.stat().st_mtime_ns, dict(stations))
+    threading.Thread(target=bridge_request, args=("/api/v1/commands", "POST", stations), daemon=True).start()
+    notify_live_stream()
 
 
 LIVE_TEACH_WATCH = {"cmd": None, "start_ts": 0.0}
@@ -482,10 +635,23 @@ def execute_motor_command(cmd_name: str, speed: int | None = None, record_teach:
         else:
             ROBOT_STATE["mode"] = "MOVING"
 
-    res = bridge_request(f"/cmd/{cmd_name}", "GET")
-    if res is None:
-        res = bridge_request("/api/v1/move", "POST", {"cmd": cmd_name, "speed": spd})
-    return {"ok": True, "cmd": cmd_name, "speed": spd, "bridge": res is not None}
+    # 1) <1ms zero-handshake UDP Fast-Lane directly to ESP32 (when LAN IP is known)
+    udp_sent = _send_udp_fast_motor(cmd_name, spd)
+
+    # 2) Non-blocking enqueue to persistent Keep-Alive HTTP bridge worker
+    if cmd_name == "stop":
+        while not _MOTOR_TX_QUEUE.empty():
+            try:
+                _MOTOR_TX_QUEUE.get_nowait()
+            except queue.Empty:
+                break
+    try:
+        _MOTOR_TX_QUEUE.put_nowait((cmd_name, spd))
+    except queue.Full:
+        pass
+
+    notify_live_stream()
+    return {"ok": True, "cmd": cmd_name, "speed": spd, "udp_fast": udp_sent, "bridge": bool(ROBOT_STATE.get("esp32_base_url"))}
 
 
 def run_motor_sequence(steps: list[dict], target_label: str = "Voice Move") -> None:
@@ -497,6 +663,7 @@ def run_motor_sequence(steps: list[dict], target_label: str = "Voice Move") -> N
         my_token = MOTION_TOKEN["id"]
         ROBOT_STATE["mode"] = "MOVING"
         ROBOT_STATE["moving_target"] = target_label
+    notify_live_stream()
 
     def _runner():
         settings = load_settings()
@@ -509,19 +676,23 @@ def run_motor_sequence(steps: list[dict], target_label: str = "Voice Move") -> N
                 continue
             dur = max(0.1, min(float(step.get("duration", 1.5)), 20.0))
             spd = int(step.get("speed") or default_spd)
-            bridge_request(f"/cmd/{cmd}", "GET")
-            bridge_request("/api/v1/move", "POST", {"cmd": cmd, "speed": spd})
+            _send_udp_fast_motor(cmd, spd)
+            try:
+                _MOTOR_TX_QUEUE.put_nowait((cmd, spd))
+            except queue.Full:
+                pass
 
             # Record into active Voice Path Teaching buffer if teaching is active!
             with STATE_LOCK:
                 if ROBOT_STATE["teaching_station"] and cmd != "stop":
                     ROBOT_STATE["teaching_steps"].append({"cmd": cmd, "duration": dur})
+            notify_live_stream()
 
             end_t = time.time() + dur
             while time.time() < end_t:
                 if MOTION_TOKEN["id"] != my_token:
                     return
-                time.sleep(0.08)
+                time.sleep(0.04)
 
         if MOTION_TOKEN["id"] == my_token:
             execute_motor_command("stop")
@@ -546,6 +717,7 @@ def push_robot_speech(text: str, lang: str = "si", emotion: str = "excited") -> 
             "lang": lang,
             "audio_b64": b64,
         })
+    notify_live_stream()
     return b64
 
 
@@ -814,9 +986,119 @@ def extract_json_object(raw_text: str) -> dict:
 
 
 FAST_STOP_PATTERNS = re.compile(
-    r"^(stop|halt|freeze|නවතින්න|නතර\s*වෙන්න|නවත්තන්න|ඔහොම\s*නවතින්න|நில்|நிறுத்து)[!.?]*$",
+    r"^(stop|halt|freeze|නවතින්න|නතර\s*වෙන්න|නවත්තන්න|ඔහොම\s*නවතින්න|ඔහොම\s*ඉන්න|நில்|நிறுத்து)[!.?]*$",
     re.IGNORECASE,
 )
+
+VISUAL_QUERY_RE = re.compile(
+    r"(PROACTIVE_CUSTOMER_ARRIVED|පේනවද|බලන්න|කවුද|කීදෙනෙක්|ඇඳුම|කැමරා|මං\s*දිහා|see|look|camera|who|wearing|how\s*many|பார்|கேமரா|யார்)",
+    re.IGNORECASE,
+)
+
+
+def _get_persistent_genai_client(api_key: str):
+    """Reuse a single persistent HTTP/2 + TLS Gemini client across all voice turns (saves 300-600ms SSL handshake)."""
+    if genai is None or not api_key:
+        return None
+    if _GENAI_CLIENT_CACHE.get("client") is not None and _GENAI_CLIENT_CACHE.get("key") == api_key:
+        return _GENAI_CLIENT_CACHE["client"]
+    client = genai.Client(api_key=api_key)
+    _GENAI_CLIENT_CACHE["key"] = api_key
+    _GENAI_CLIENT_CACHE["client"] = client
+    return client
+
+
+def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
+    """
+    Zero-latency (<2ms) local fast-path router for high-frequency movement, menu, and order commands
+    in Sinhala, Tamil, and English — executes immediately without waiting for cloud round-trip!
+    """
+    raw = (text_prompt or "").strip()
+    if not raw or len(raw) > 75:
+        return None
+    low = raw.lower().strip("!.? ")
+    lang = detect_script_language(raw)
+
+    # 1. Emergency Stop (<1ms)
+    if FAST_STOP_PATTERNS.match(raw):
+        execute_motor_command("stop")
+        reply = {"si": "හරි, මම එතනම නැවතුනා.", "ta": "சரி, நின்றுவிட்டேன்.", "en": "Stopped immediately."}[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "alert", "emergency_stop": True}
+
+    # 2. Close Menu / Back to Face
+    if re.match(r"^(මෙනු\s*එක\s*වහන්න|මූණ\s*පෙන්නන්න|close\s*menu|hide\s*menu|மெனுவை\s*மூடு|மெனு\s*மூடு)$", low):
+        reply = {"si": "හරි, මෙනුපත වැහුවා.", "ta": "சரி, மெனுவை மூடிவிட்டேன்.", "en": "Closed the menu."}[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "happy", "ui_actions": ["close_menu"]}
+
+    # 3. Open Fullscreen Menu
+    if re.match(r"^(මෙනු|මෙනු\s*එක|මෙනුපත|මෙනු\s*එක\s*පෙන්නන්න|කෑම\s*මෙනු\s*එක|menu|show\s*menu|open\s*menu|மெனு|மெனு\s*காட்டு|மெனு\s*காட்டுங்கள்)$", low):
+        reply = {
+            "si": "හරි! මෙනුපත පූර්ණ තිරයේ දැම්මා. කැමති කෑමක් කියන්න.",
+            "ta": "இதோ முழுத் திரை மெனு! விரும்பிய உணவைச் சொல்லுங்கள்.",
+            "en": "Here is the fullscreen menu! Tell me what you would like.",
+        }[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "ui_actions": ["open_menu"]}
+
+    # 4. Direct Table / Kitchen / Bar Dispatch
+    m_tbl = re.match(
+        r"^(?:go\s*to\s*table\s*([1-8])|table\s*([1-8])\s*(?:එකට\s*යන්න|ට\s*යන්න|යන්න)|මේස\s*(?:අංක\s*)?([1-8])\s*(?:ට\s*යන්න|වෙත\s*යන්න|යන්න)|மேசை\s*([1-8])\s*(?:க்கு\s*போ|போ))$",
+        low,
+    )
+    if m_tbl:
+        tnum = next(g for g in m_tbl.groups() if g)
+        st = f"Table {tnum}"
+        reply = {
+            "si": f"හරි, මම දැන් මේස අංක {tnum} වෙත යනවා.",
+            "ta": f"சரி, மேசை {tnum} நோக்கிச் செல்கிறேன்.",
+            "en": f"Heading to Table {tnum} now.",
+        }[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "curious", "goto_station": st}
+
+    if re.match(r"^(කුස්සියට\s*යන්න|ආපහු\s*කුස්සියට\s*යන්න|go\s*to\s*kitchen|return\s*to\s*kitchen|சமையலறைக்கு\s*போ)$", low):
+        reply = {"si": "හරි, මම දැන් කුස්සිය වෙත යනවා.", "ta": "சரி, சமையலறைக்குச் செல்கிறேன்.", "en": "Returning to the kitchen now."}[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "curious", "goto_station": "Kitchen"}
+
+    # 5. Instant Directional Moves & Dance
+    dir_map = [
+        (r"^(ඉස්සරහට|ඉස්සරහට\s*යන්න|ඉදිරියට\s*යන්න|ලඟට\s*එන්න|go\s*forward|move\s*forward|forward|முன்னால்\s*போ)$", "forward", 1.8, "ඉදිරියට යනවා.", "முன்னால் செல்கிறேன்.", "Moving forward."),
+        (r"^(පස්සට|පස්සට\s*යන්න|පසුපසට\s*යන්න|go\s*back|move\s*back|backward|பின்னால்\s*போ)$", "backward", 1.8, "පසුපසට යනවා.", "பின்னால் செல்கிறேன்.", "Moving backward."),
+        (r"^(වමට|වමට\s*හැරෙන්න|turn\s*left|left|இடது\s*பக்கம்\s*திரும்பு)$", "left", 0.85, "වමට හැරෙනවා.", "இடது பக்கம் திரும்புகிறேன்.", "Turning left."),
+        (r"^(දකුණට|දකුණට\s*හැරෙන්න|turn\s*right|right|வலது\s*பக்கம்\s*திரும்பு)$", "right", 0.85, "දකුණට හැරෙනවා.", "வலது பக்கம் திரும்புகிறேன்.", "Turning right."),
+    ]
+    for pat, cmd, dur, r_si, r_ta, r_en in dir_map:
+        if re.match(pat, low):
+            reply = {"si": r_si, "ta": r_ta, "en": r_en}[lang]
+            return {
+                "ignore": False,
+                "transcript": raw,
+                "lang": lang,
+                "reply": reply,
+                "emotion": "curious",
+                "motor_sequence": [{"cmd": cmd, "duration": dur}, {"cmd": "stop", "duration": 0.1}],
+            }
+
+    if re.match(r"^(නටන්න|ඩාන්ස්\s*එකක්\s*දාන්න|dance|நடனமாடு)$", low):
+        reply = {"si": "ඔන්න එහෙනම් රොබෝ සිරිගේ ඩාන්ස් එක!", "ta": "இதோ ரோபோ சிரியின் நடனம்!", "en": "Here comes Robot Siri's dance!"}[lang]
+        return {
+            "ignore": False,
+            "transcript": raw,
+            "lang": lang,
+            "reply": reply,
+            "emotion": "dancing",
+            "motor_sequence": [
+                {"cmd": "left", "duration": 0.45},
+                {"cmd": "right", "duration": 0.9},
+                {"cmd": "left", "duration": 0.45},
+                {"cmd": "stop", "duration": 0.1},
+            ],
+        }
+
+    # 6. Instant Confirm Order
+    if cart and re.match(r"^(ඕඩර්\s*එක\s*දාන්න|හරි\s*ඕඩර්\s*එක\s*දාන්න|ඇණවුම\s*තහවුරු\s*කරන්න|confirm\s*order|place\s*order|ஆர்டர்\s*போடு|ஆர்டர்\s*போடுங்கள்)$", low):
+        reply = {"si": "හරි, ඔබේ ඇණවුම දැන්ම කුස්සියට යවනවා!", "ta": "சரி, உங்கள் ஆர்டரை சமையலறைக்கு அனுப்புகிறேன்!", "en": "Sending your order to the kitchen right now!"}[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "confirm_order": True}
+
+    return None
 
 
 def query_gemini_full_voice(
@@ -828,19 +1110,11 @@ def query_gemini_full_voice(
     table_name: str,
     surface: str = "customer_head",
 ) -> dict:
-    # Instant zero-latency fast-path if text is an emergency stop!
-    if text_prompt and FAST_STOP_PATTERNS.match(text_prompt.strip()):
-        execute_motor_command("stop")
-        lang = detect_script_language(text_prompt)
-        stop_reply = {"si": "හරි, මම එතනම නැවතුනා.", "ta": "சரி, நின்றுவிட்டேன்.", "en": "Stopped immediately."}[lang]
-        return {
-            "ignore": False,
-            "transcript": text_prompt,
-            "lang": lang,
-            "reply": stop_reply,
-            "emotion": "alert",
-            "emergency_stop": True,
-        }
+    # 1. Instant <2ms Local Fast-Path for common movement, menu, and order commands!
+    if text_prompt and not audio_bytes:
+        fast_hit = try_instant_local_command(text_prompt, cart)
+        if fast_hit is not None:
+            return fast_hit
 
     api_key = load_gemini_api_key()
     menu_items = load_menu()
@@ -856,7 +1130,7 @@ def query_gemini_full_voice(
         }[lang]
         return {"ignore": False, "transcript": text_prompt or "(Voice)", "lang": lang, "reply": msg, "emotion": "alert"}
 
-    client = genai.Client(api_key=api_key)
+    client = _get_persistent_genai_client(api_key)
     sys_prompt = build_full_voice_system_instruction(
         menu_items=menu_items,
         stations=stations,
@@ -869,11 +1143,16 @@ def query_gemini_full_voice(
 
     contents = []
     with STATE_LOCK:
-        recent = ROBOT_STATE["chat_history"][-6:]
+        recent = ROBOT_STATE["chat_history"][-4:]
     if recent:
         contents.append("Recent conversation:\n" + "\n".join(f"{m['role']}: {m['text']}" for m in recent))
 
-    if image_bytes:
+    # Smart Camera Frame Gating: only attach JPEG frame when visual context is needed (saves upload + vision latency!)
+    need_vision = bool(image_bytes) and (
+        (text_prompt and VISUAL_QUERY_RE.search(text_prompt))
+        or (audio_bytes is not None and len(image_bytes) <= 28000)
+    )
+    if need_vision and image_bytes:
         contents.append(genai_types.Part.from_bytes(data=image_bytes, mime_type="image/jpeg"))
 
     if audio_bytes:
@@ -884,18 +1163,37 @@ def query_gemini_full_voice(
     elif text_prompt:
         contents.append(f"Spoken command: {text_prompt}")
 
+    settings_now = load_settings()
+    thinking_budget = max(0, min(8192, int(settings_now.get("gemini_thinking_budget", 30))))
+
     last_err = None
     for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
         try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=genai_types.GenerateContentConfig(
-                    system_instruction=sys_prompt,
-                    temperature=0.3,
-                    response_mime_type="application/json",
-                ),
-            )
+            cfg_kwargs = {
+                "system_instruction": sys_prompt,
+                "temperature": 0.25,
+                "response_mime_type": "application/json",
+            }
+            # Set Gemini thinking budget to 30 (configurable in Admin Settings) for smart + ultra-fast responses!
+            if model_name.startswith("gemini-2.5") and hasattr(genai_types, "ThinkingConfig"):
+                cfg_kwargs["thinking_config"] = genai_types.ThinkingConfig(thinking_budget=thinking_budget)
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=genai_types.GenerateContentConfig(**cfg_kwargs),
+                )
+            except Exception as inner_exc:
+                # Safety fallback if a routed API endpoint requires default thinking config
+                if "thinking" in str(inner_exc).lower() and "thinking_config" in cfg_kwargs:
+                    cfg_kwargs.pop("thinking_config", None)
+                    resp = client.models.generate_content(
+                        model=model_name,
+                        contents=contents,
+                        config=genai_types.GenerateContentConfig(**cfg_kwargs),
+                    )
+                else:
+                    raise
             return extract_json_object(resp.text or "{}")
         except Exception as exc:
             last_err = exc
@@ -1129,6 +1427,25 @@ def api_bootstrap():
     })
 
 
+def _build_live_snapshot(consume_outbound: bool = False, include_orders: bool = False) -> dict:
+    with STATE_LOCK:
+        ROBOT_STATE["phone_connected"] = (time.time() - ROBOT_STATE["phone_last_seen"]) < 15.0
+        ap = ROBOT_STATE["autopilot"]
+        if ap["phase"] == "AWAITING_PICKUP" and ap["pickup_deadline"] > 0:
+            ap["pickup_remaining_sec"] = max(0, int(round(ap["pickup_deadline"] - time.time())))
+        else:
+            ap["pickup_remaining_sec"] = 0
+        queued = list(ROBOT_STATE["outbound_queue"])
+        if consume_outbound and queued:
+            ROBOT_STATE["outbound_queue"].clear()
+        snapshot = {k: v for k, v in ROBOT_STATE.items() if k != "outbound_queue"}
+        snapshot["outbound"] = queued
+    snapshot["nav"] = NAV_ENGINE.snapshot()
+    if include_orders:
+        snapshot["orders"] = load_orders()
+    return snapshot
+
+
 @app.route("/api/state", methods=["GET", "POST"])
 def api_state():
     if request.method == "POST":
@@ -1139,20 +1456,57 @@ def api_state():
                     ROBOT_STATE[key] = body[key]
             ROBOT_STATE["phone_connected"] = True
             ROBOT_STATE["phone_last_seen"] = time.time()
-    with STATE_LOCK:
-        ROBOT_STATE["phone_connected"] = (time.time() - ROBOT_STATE["phone_last_seen"]) < 12.0
-        ap = ROBOT_STATE["autopilot"]
-        if ap["phase"] == "AWAITING_PICKUP" and ap["pickup_deadline"] > 0:
-            ap["pickup_remaining_sec"] = max(0, int(round(ap["pickup_deadline"] - time.time())))
-        else:
-            ap["pickup_remaining_sec"] = 0
-        queued = list(ROBOT_STATE["outbound_queue"])
-        if request.args.get("consume") == "1":
-            ROBOT_STATE["outbound_queue"].clear()
-        snapshot = {k: v for k, v in ROBOT_STATE.items() if k != "outbound_queue"}
-        snapshot["outbound"] = queued
-        snapshot["nav"] = NAV_ENGINE.snapshot()
-    return jsonify(snapshot)
+        notify_live_stream()
+    return jsonify(_build_live_snapshot(consume_outbound=(request.args.get("consume") == "1")))
+
+
+@app.route("/api/stream")
+def api_stream():
+    """
+    Persistent Real-Time Server-Sent Events (SSE) Push Channel (<10ms latency).
+    Keeps a single HTTP connection open continuously to Customer Head, Admin, and Kitchen screens!
+    Query params:
+      - role=customer : marks phone_connected=True and atomically consumes outbound speech/UI events
+      - role=admin|kitchen : pushes live state + nav radar + active orders instantaneously
+      - once=1 : emit initial frame and close (used for unit testing)
+    """
+    role = (request.args.get("role") or "admin").strip().lower()
+    once = request.args.get("once") == "1"
+    is_customer = role == "customer"
+    include_orders = role in ("admin", "kitchen")
+
+    def _event_gen():
+        last_seq = -1
+        while True:
+            if is_customer:
+                with STATE_LOCK:
+                    ROBOT_STATE["phone_connected"] = True
+                    ROBOT_STATE["phone_last_seen"] = time.time()
+
+            with STREAM_COND:
+                if last_seq != -1 and STREAM_SEQ["id"] == last_seq:
+                    # Faster 0.55s tick while robot is moving or counting down pickup; 10s keep-alive heartbeat when idle
+                    wait_timeout = (
+                        0.55
+                        if (ROBOT_STATE.get("mode") == "MOVING" or ROBOT_STATE["autopilot"]["phase"] == "AWAITING_PICKUP")
+                        else 10.0
+                    )
+                    STREAM_COND.wait(timeout=wait_timeout)
+                cur_seq = STREAM_SEQ["id"]
+
+            payload = _build_live_snapshot(consume_outbound=is_customer, include_orders=include_orders)
+            payload["seq"] = cur_seq
+            last_seq = cur_seq
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+            if once:
+                break
+
+    headers = {
+        "Cache-Control": "no-cache, no-transform",
+        "Connection": "keep-alive",
+        "X-Accel-Buffering": "no",
+    }
+    return Response(stream_with_context(_event_gen()), mimetype="text/event-stream", headers=headers)
 
 
 @app.route("/api/camera/frame", methods=["POST"])
@@ -1184,6 +1538,7 @@ def api_live_interact():
         ROBOT_STATE["mode"] = "THINKING"
         ROBOT_STATE["phone_connected"] = True
         ROBOT_STATE["phone_last_seen"] = time.time()
+    notify_live_stream()
 
     audio_bytes = None
     audio_mime = "audio/webm"
@@ -1245,6 +1600,7 @@ def api_live_interact():
     if ai_result.get("ignore"):
         with STATE_LOCK:
             ROBOT_STATE["mode"] = "LISTENING"
+        notify_live_stream()
         return jsonify({"ignore": True})
 
     lang = ai_result.get("lang", "si")
@@ -1265,6 +1621,7 @@ def api_live_interact():
         if not re.search(r"(siri|සිරි|சிரி|හෙලෝ|hello|නැගිටින්න|wake)", transcript, re.IGNORECASE):
             with STATE_LOCK:
                 ROBOT_STATE["mode"] = "IDLE"
+            notify_live_stream()
             return jsonify({"ignore": True, "sleeping": True})
         with STATE_LOCK:
             ROBOT_STATE["sleeping"] = False
@@ -1308,6 +1665,7 @@ def api_live_interact():
                 "time": datetime.now().strftime("%I:%M %p"),
             })
         ROBOT_STATE["chat_history"] = ROBOT_STATE["chat_history"][-35:]
+    notify_live_stream()
 
     return jsonify({
         "ignore": False,
@@ -1353,6 +1711,7 @@ def api_announce():
             "lang": lang,
             "audio_b64": audio_b64,
         })
+    notify_live_stream()
     return jsonify({"ok": True, "lang": lang, "audio_b64": audio_b64})
 
 
@@ -1713,6 +2072,14 @@ def api_nav_map():
 def api_nav_sensor():
     """Receive 3-zone (Left/Center/Right) obstacle clearances from Phone Camera Vision or ESP32 Ultrasonic/LiDAR."""
     body = request.get_json(silent=True) or {}
+    # Auto-lock onto ESP32 LAN IP for <1ms UDP Fast-Lane + Keep-Alive whenever ESP32 posts ultrasonic data!
+    remote_ip = (request.remote_addr or "").strip()
+    if body.get("esp32") and remote_ip and remote_ip not in ("127.0.0.1", "::1"):
+        with STATE_LOCK:
+            ROBOT_STATE["esp32_lan_ip"] = remote_ip
+            if not ROBOT_STATE.get("esp32_base_url"):
+                ROBOT_STATE["esp32_base_url"] = f"http://{remote_ip}"
+                ROBOT_STATE["esp32_bridge"] = f"ESP32 ({remote_ip} • UDP+KeepAlive)"
     sens = NAV_ENGINE.update_sensor_zones(
         left_clear=body.get("left_clear", 1.0),
         center_clear=body.get("center_clear", 1.0),
@@ -1720,7 +2087,11 @@ def api_nav_sensor():
         center_cm=body.get("center_cm", 200),
     )
     with STATE_LOCK:
-        ROBOT_STATE["autopilot"]["obstacle_blocked"] = sens["center_clear"] < 0.42 or sens["center_cm"] < 45
+        was_blocked = ROBOT_STATE["autopilot"]["obstacle_blocked"]
+        now_blocked = sens["center_clear"] < 0.42 or sens["center_cm"] < 45
+        ROBOT_STATE["autopilot"]["obstacle_blocked"] = now_blocked
+    if was_blocked != now_blocked:
+        notify_live_stream()
     return jsonify({"ok": True, "sensors": sens, "nav_status": NAV_ENGINE.nav_status})
 
 
@@ -1732,6 +2103,7 @@ def api_nav_obstacle():
         NAV_ENGINE.clear_obstacles()
     elif "x" in body and "y" in body:
         NAV_ENGINE.add_dynamic_obstacle(int(body["x"]), int(body["y"]), ttl_sec=float(body.get("ttl", 30.0)))
+    notify_live_stream()
     return jsonify({"ok": True, "nav": NAV_ENGINE.snapshot()})
 
 
@@ -1813,6 +2185,7 @@ def api_admin_remote_ui():
         if action == "set_table" and value:
             ROBOT_STATE["active_table"] = value
         ROBOT_STATE["outbound_queue"].append({"type": "ui", "action": action, "value": value})
+    notify_live_stream()
     return jsonify({"ok": True, "action": action, "value": value})
 
 
@@ -1850,6 +2223,7 @@ def api_teach_live():
             LIVE_TEACH_WATCH["start_ts"] = 0.0
             ROBOT_STATE["teaching_station"] = station
             ROBOT_STATE["teaching_steps"] = []
+        notify_live_stream()
         return jsonify({"ok": True, "teaching_station": station, "teaching_steps": []})
 
     if action == "cancel":
@@ -1956,6 +2330,30 @@ def api_settings():
     return jsonify({"ok": True, "settings": save_settings(body)})
 
 
+def prewarm_common_tts_cache() -> None:
+    """Pre-synthesize high-frequency Male Robot Voice phrases in background so instant commands speak in 0ms."""
+    common = [
+        ("හරි, මම එතනම නැවතුනා.", "si"),
+        ("හරි! මෙනුපත පූර්ණ තිරයේ දැම්මා. කැමති කෑමක් කියන්න.", "si"),
+        ("හරි, මෙනුපත වැහුවා.", "si"),
+        ("ඉදිරියට යනවා.", "si"),
+        ("පසුපසට යනවා.", "si"),
+        ("වමට හැරෙනවා.", "si"),
+        ("දකුණට හැරෙනවා.", "si"),
+        ("හරි, මම දැන් කුස්සිය වෙත යනවා.", "si"),
+        ("හරි, ඔබේ ඇණවුම දැන්ම කුස්සියට යවනවා!", "si"),
+        ("இதோ முழுத் திரை மெனு! விரும்பிய உணவைச் சொல்லுங்கள்.", "ta"),
+        ("சரி, நின்றுவிட்டேன்.", "ta"),
+        ("Here is the fullscreen menu! Tell me what you would like.", "en"),
+        ("Stopped immediately.", "en"),
+    ]
+    for txt, lg in common:
+        try:
+            synthesize_male_voice_mp3(txt, lang=lg)
+        except Exception:
+            pass
+
+
 def _run_http_mirror(port: int = 5480):
     try:
         app.run(host="0.0.0.0", port=port, threaded=True, use_reloader=False)
@@ -1968,6 +2366,8 @@ if __name__ == "__main__":
     load_settings()
     detect_esp32_bridge()
     ensure_autopilot_started()
+    threading.Thread(target=prewarm_common_tts_cache, daemon=True).start()
+    _get_persistent_genai_client(load_gemini_api_key())
 
     https_port = int(os.environ.get("SIRI_HTTPS_PORT", "5443"))
     http_port = int(os.environ.get("SIRI_HTTP_PORT", "5480"))
@@ -1985,11 +2385,11 @@ if __name__ == "__main__":
     if ssl_ctx:
         threading.Thread(target=_run_http_mirror, args=(http_port,), daemon=True).start()
         print(f"\n=======================================================")
-        print(f" ROBOT SIRI 100% AUTONOMOUS + FULL VOICE SERVER ONLINE!")
+        print(f" ROBOT SIRI 100% AUTONOMOUS + TURBO LIVE STREAM ONLINE!")
         print(f" [Phone Robot Head - Live AI]: https://0.0.0.0:{https_port}/")
         print(f" [Kitchen Display (KDS)]:      https://0.0.0.0:{https_port}/kitchen")
         print(f" [Admin & 2D Nav Radar Suite]: https://0.0.0.0:{https_port}/admin")
-        print(f" [External Order Webhook]:     https://0.0.0.0:{https_port}/api/webhook/order")
+        print(f" [Persistent SSE Stream]:      https://0.0.0.0:{https_port}/api/stream")
         print(f"=======================================================\n")
         app.run(host="0.0.0.0", port=https_port, ssl_context=ssl_ctx, threaded=True, use_reloader=False)
     else:

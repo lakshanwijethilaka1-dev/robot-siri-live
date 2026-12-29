@@ -607,6 +607,19 @@
           </div>
         </div>
 
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-top:4px;">
+          <div>
+            <label class="field-label">🧠 Gemini AI සිතීමේ ප්‍රමාණය (Thinking Budget)</label>
+            <input id="thinkingBudgetInput" type="number" min="0" max="4096" value="30" class="input-field" />
+            <span style="font-size:0.7rem;color:var(--text-muted);display:block;margin-top:3px;">නිර්දේශිත අගය: <b>30</b> (බුද්ධිමත් + අධිවේගී ප්‍රතිචාර)</span>
+          </div>
+          <div>
+            <label class="field-label">⚡ ESP32 LAN IP (UDP 4210 වේගවත් සම්බන්ධතාවය)</label>
+            <input id="esp32IpInput" class="input-field" placeholder="ස්වයංක්‍රීයව හඳුනාගනී (උදා: 10.101.40.215)" />
+            <span style="font-size:0.7rem;color:var(--text-muted);display:block;margin-top:3px;">හිස්ව තැබුවද ESP32 සංවේදක මඟින් ස්වයංක්‍රීයව සම්බන්ධ වේ</span>
+          </div>
+        </div>
+
         <div style="border-top:1px solid var(--border-subtle);padding-top:12px;display:flex;flex-direction:column;gap:10px;">
           <strong style="color:#34d399;font-size:0.9rem;">📲 WhatsApp ඇණවුම් පණිවිඩ සැකසුම් (0768886814)</strong>
           <div>
@@ -1087,6 +1100,8 @@
       document.getElementById('menuCountLabel').textContent = ADMIN_MENU.length;
       document.getElementById('pwmSlider').value = s.motor_speed || 180;
       document.getElementById('pwmValLabel').textContent = s.motor_speed || 180;
+      document.getElementById('thinkingBudgetInput').value = (s.gemini_thinking_budget ?? 30);
+      document.getElementById('esp32IpInput').value = s.esp32_ip || '';
       document.getElementById('waPhoneInput').value = s.whatsapp_number || '0768886814';
       document.getElementById('waApiKeyInput').value = s.whatsapp_callmebot_apikey || '';
       USE_TAUGHT_PATHS = s.use_taught_paths !== false;
@@ -1203,38 +1218,34 @@
       pollAdminLive();
     }
 
-    // Live Telemetry, 2D Nav Radar, Orders & Camera Poll (Every 1.2s)
-    async function pollAdminLive() {
-      try {
-        const [stRes, ordRes] = await Promise.all([fetch('/api/state'), fetch('/api/orders')]);
-        const st = await stRes.json();
-        const orders = await ordRes.json();
+    let adminSseLive = false;
 
-        document.querySelectorAll('[data-amode]').forEach(c => c.classList.toggle('active', c.dataset.amode === st.mode));
-        document.getElementById('bridgeInfo').textContent = `ESP32: ${st.esp32_bridge || 'සූදානම්'} • දුරකථනය: ${st.phone_connected ? 'සජීවී' : 'පොරොත්තුවෙන්'}`;
+    function applyAdminLiveSnapshot(st, orders) {
+      document.querySelectorAll('[data-amode]').forEach(c => c.classList.toggle('active', c.dataset.amode === st.mode));
+      const linkMode = adminSseLive ? '⚡ ස්ථාවර සජීවී' : '🔄 Sync';
+      document.getElementById('bridgeInfo').textContent = `${linkMode} • ESP32: ${st.esp32_bridge || 'සූදානම්'} • දුරකථනය: ${st.phone_connected ? 'සජීවී' : 'පොරොත්තුවෙන්'}`;
 
-        if (st.battery) {
-          const bp = document.getElementById('adminBatPill');
-          const minPct = Math.min(st.battery.phone_pct ?? 100, st.battery.robot_pct ?? 100);
-          bp.textContent = `${st.battery.phone_charging ? '⚡' : '🔋'} ${minPct}%`;
-          bp.style.borderColor = st.battery.low_alert ? '#ef4444' : '';
-          bp.style.color = st.battery.low_alert ? '#fca5a5' : '';
+      if (st.battery) {
+        const bp = document.getElementById('adminBatPill');
+        const minPct = Math.min(st.battery.phone_pct ?? 100, st.battery.robot_pct ?? 100);
+        bp.textContent = `${st.battery.phone_charging ? '⚡' : '🔋'} ${minPct}%`;
+        bp.style.borderColor = st.battery.low_alert ? '#ef4444' : '';
+        bp.style.color = st.battery.low_alert ? '#fca5a5' : '';
+      }
+
+      if (st.autopilot) syncAutopilotButtons(st.autopilot);
+      if (st.nav) drawNavRadarMap(st.nav);
+
+      if (st.teaching_station && !LIVE_TEACHING_ACTIVE) {
+        document.getElementById('stationNameInput').value = st.teaching_station;
+        document.getElementById('recBadge').style.display = 'inline-flex';
+        if (Array.isArray(st.teaching_steps) && st.teaching_steps.length) {
+          TEACH_STEPS = st.teaching_steps;
+          renderTeachSteps();
         }
+      }
 
-        if (st.autopilot) syncAutopilotButtons(st.autopilot);
-        if (st.nav) drawNavRadarMap(st.nav);
-
-        // Sync Voice Path Teaching steps if initiated by voice!
-        if (st.teaching_station && !LIVE_TEACHING_ACTIVE) {
-          document.getElementById('stationNameInput').value = st.teaching_station;
-          document.getElementById('recBadge').style.display = 'inline-flex';
-          if (Array.isArray(st.teaching_steps) && st.teaching_steps.length) {
-            TEACH_STEPS = st.teaching_steps;
-            renderTeachSteps();
-          }
-        }
-
-        // Detect brand-new customer orders in Admin!
+      if (Array.isArray(orders)) {
         let newestOrder = null;
         orders.forEach(o => {
           if (!seenAdminOrderIds.has(o.id)) {
@@ -1251,18 +1262,42 @@
             window.open(newestOrder.whatsapp_url, '_blank');
           }
         }
+      }
 
-        const history = st.chat_history || [];
-        const feed = document.getElementById('adminChatFeed');
-        feed.innerHTML = history.map(m => `
-          <div class="chat-bubble ${m.role.startsWith('Voice') || m.role === 'Customer' ? 'bubble-user' : 'bubble-bot'}">
-            <div style="font-size:0.66rem;color:var(--text-muted);">${m.role} • ${m.time || ''}</div>
-            <div>${m.text}</div>
-          </div>
-        `).join('');
-        feed.scrollTop = feed.scrollHeight;
+      const history = st.chat_history || [];
+      const feed = document.getElementById('adminChatFeed');
+      feed.innerHTML = history.map(m => `
+        <div class="chat-bubble ${m.role.startsWith('Voice') || m.role === 'Customer' ? 'bubble-user' : 'bubble-bot'}">
+          <div style="font-size:0.66rem;color:var(--text-muted);">${m.role} • ${m.time || ''}</div>
+          <div>${m.text}</div>
+        </div>
+      `).join('');
+      feed.scrollTop = feed.scrollHeight;
+    }
+
+    async function pollAdminLive() {
+      try {
+        const [stRes, ordRes] = await Promise.all([fetch('/api/state'), fetch('/api/orders')]);
+        applyAdminLiveSnapshot(await stRes.json(), await ordRes.json());
       } catch (e) {}
+    }
 
+    // Persistent Real-Time SSE Connection (<10ms instant push for orders, radar, and motor state!)
+    if ('EventSource' in window) {
+      const adminEs = new EventSource('/api/stream?role=admin');
+      adminEs.onopen = () => { adminSseLive = true; };
+      adminEs.onmessage = (ev) => {
+        adminSseLive = true;
+        try {
+          const data = JSON.parse(ev.data);
+          applyAdminLiveSnapshot(data, data.orders || ADMIN_ORDERS);
+        } catch (e) {}
+      };
+      adminEs.onerror = () => { adminSseLive = false; };
+    }
+
+    setInterval(() => {
+      if (!adminSseLive) pollAdminLive();
       const img = document.getElementById('adminCamImg');
       const probe = new Image();
       probe.onload = () => {
@@ -1271,8 +1306,7 @@
         document.getElementById('camPlaceholder').style.display = 'none';
       };
       probe.src = '/api/camera/latest.jpg?t=' + Date.now();
-    }
-    setInterval(pollAdminLive, 1200);
+    }, 1250);
 
     document.getElementById('announceForm').addEventListener('submit', async e => {
       e.preventDefault();
@@ -1289,11 +1323,14 @@
 
     async function saveSystemSettings() {
       const waPhone = document.getElementById('waPhoneInput').value.trim() || '0768886814';
+      const thinkVal = Number(document.getElementById('thinkingBudgetInput').value ?? 30);
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           motor_speed: Number(document.getElementById('pwmSlider').value),
+          gemini_thinking_budget: Number.isFinite(thinkVal) ? thinkVal : 30,
+          esp32_ip: document.getElementById('esp32IpInput').value.trim(),
           speech_rate: document.getElementById('rateSelect').value,
           speech_pitch: document.getElementById('pitchSelect').value,
           whatsapp_number: waPhone,
@@ -1301,7 +1338,7 @@
         })
       });
       document.getElementById('waNumLabel').textContent = waPhone;
-      alert('පද්ධති, කටහඬ සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
+      alert('පද්ධති, Gemini සිතීමේ මට්ටම (30), කටහඬ සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
     }
 
     // Wire Live Hold-to-Drive Stopwatch Teaching Buttons ([data-teachhold])

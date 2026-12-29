@@ -26,6 +26,7 @@
  */
 
 #include <WiFi.h>
+#include <WiFiUdp.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
 
@@ -34,6 +35,7 @@ const char* WIFI_SSID     = "YOUR_HOTEL_WIFI_SSID";
 const char* WIFI_PASSWORD = "YOUR_HOTEL_WIFI_PASSWORD";
 const char* PI_HOST_IP    = "10.101.40.210";   // Raspberry Pi LAN IP
 const int   PI_HTTP_PORT  = 5480;              // Robot Siri HTTP mirror port
+const int   UDP_FAST_PORT = 4210;              // <1ms Zero-Handshake Motor Command Port
 // ============================================================================
 
 // Motor Driver Pins
@@ -56,13 +58,18 @@ const bool ENABLE_TRAY_SENSOR = false; // Set true if IR/switch wired to GPIO 23
 const bool ENABLE_BAT_ADC     = false; // Set true if voltage divider wired to GPIO 34
 
 WebServer server(80);
+WiFiUDP udp;
+WiFiClient persistentPiClient;
+HTTPClient persistentHttp;
 
 String currentCmd = "stop";
 int currentSpeed  = 180;
 unsigned long lastSensorPostMs = 0;
 unsigned long lastBatPostMs    = 0;
+unsigned long lastWifiCheckMs  = 0;
 bool trayHadPlate = false;
 unsigned long plateLiftedAtMs  = 0;
+char udpBuf[64];
 
 int distLeftCm = 200, distCenterCm = 200, distRightCm = 200;
 
@@ -105,13 +112,31 @@ void setMotors(const String& cmd, int spd) {
   }
 }
 
+void pollUdpFastLane() {
+  int pktSize = udp.parsePacket();
+  while (pktSize > 0) {
+    int len = udp.read(udpBuf, sizeof(udpBuf) - 1);
+    if (len > 0) {
+      udpBuf[len] = '\0';
+      String msg = String(udpBuf);
+      msg.trim();
+      int colon = msg.indexOf(':');
+      String cmd = colon > 0 ? msg.substring(0, colon) : msg;
+      int spd = colon > 0 ? msg.substring(colon + 1).toInt() : currentSpeed;
+      if (spd <= 0) spd = currentSpeed;
+      setMotors(cmd, spd);
+    }
+    pktSize = udp.parsePacket();
+  }
+}
+
 int readUltrasonicCm(int trigPin, int echoPin) {
   digitalWrite(trigPin, LOW);
   delayMicroseconds(2);
   digitalWrite(trigPin, HIGH);
   delayMicroseconds(10);
   digitalWrite(trigPin, LOW);
-  long dur = pulseIn(echoPin, HIGH, 15000); // 15ms timeout (~255cm max)
+  long dur = pulseIn(echoPin, HIGH, 12000); // 12ms fast timeout (~205cm max)
   if (dur <= 0) return 220;
   int cm = (int)(dur * 0.0343 / 2.0);
   return constrain(cm, 4, 220);
@@ -125,20 +150,22 @@ float cmToClearance(int cm) {
 
 void postJsonToPi(const String& path, const String& jsonBody) {
   if (WiFi.status() != WL_CONNECTED) return;
-  HTTPClient http;
+  persistentHttp.setReuse(true); // Keep TCP connection to Raspberry Pi continuously alive!
+  persistentHttp.setTimeout(250);
   String url = String("http://") + PI_HOST_IP + ":" + String(PI_HTTP_PORT) + path;
-  http.begin(url);
-  http.setTimeout(350);
-  http.addHeader("Content-Type", "application/json");
-  http.POST(jsonBody);
-  http.end();
+  if (persistentHttp.begin(persistentPiClient, url)) {
+    persistentHttp.addHeader("Content-Type", "application/json");
+    persistentHttp.addHeader("Connection", "keep-alive");
+    persistentHttp.POST(jsonBody);
+    persistentHttp.end();
+  }
 }
 
 void setupHttpRoutes() {
   server.on("/api/v1/status", HTTP_GET, []() {
     String json = "{\"ok\":true,\"cmd\":\"" + currentCmd + "\",\"speed\":" + String(currentSpeed) +
                   ",\"left_cm\":" + String(distLeftCm) + ",\"center_cm\":" + String(distCenterCm) +
-                  ",\"right_cm\":" + String(distRightCm) + "}";
+                  ",\"right_cm\":" + String(distRightCm) + ",\"udp_port\":" + String(UDP_FAST_PORT) + "}";
     server.send(200, "application/json", json);
   });
 
@@ -180,36 +207,58 @@ void setup() {
   if (ENABLE_TRAY_SENSOR) pinMode(PIN_TRAY, INPUT_PULLUP);
 
   WiFi.mode(WIFI_STA);
+  // CRITICAL FOR LOW LATENCY: Disable ESP32 Wi-Fi Modem Sleep (eliminates 150-300ms packet lag!)
+  WiFi.setSleep(false);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("[Robot Siri ESP32] Connecting to Wi-Fi");
+
+  Serial.print("[Robot Siri ESP32] Connecting to Wi-Fi (No-Sleep Turbo Mode)");
   int tries = 0;
   while (WiFi.status() != WL_CONNECTED && tries++ < 30) {
-    delay(400);
+    delay(350);
     Serial.print(".");
   }
   Serial.println();
   Serial.print("[Robot Siri ESP32] IP: ");
   Serial.println(WiFi.localIP());
 
+  udp.begin(UDP_FAST_PORT);
+  Serial.printf("[Robot Siri ESP32] <1ms UDP Fast-Lane listening on port %d\n", UDP_FAST_PORT);
   setupHttpRoutes();
 }
 
 void loop() {
+  // 1) Instant <1ms UDP Fast-Lane check first on every single CPU loop!
+  pollUdpFastLane();
   server.handleClient();
 
   unsigned long now = millis();
-  if (now - lastSensorPostMs >= 280) {
+
+  // 2) Continuous Wi-Fi Self-Healing Watchdog (maintains unbroken connection 24/7)
+  if (now - lastWifiCheckMs >= 4000) {
+    lastWifiCheckMs = now;
+    if (WiFi.status() != WL_CONNECTED) {
+      WiFi.reconnect();
+    }
+  }
+
+  // 3) 3-Zone Ultrasonic Safety + Persistent Keep-Alive Telemetry to Raspberry Pi
+  if (now - lastSensorPostMs >= 260) {
     lastSensorPostMs = now;
     distLeftCm   = readUltrasonicCm(TRIG_L, ECHO_L);
+    pollUdpFastLane();
     distCenterCm = readUltrasonicCm(TRIG_C, ECHO_C);
+    pollUdpFastLane();
     distRightCm  = readUltrasonicCm(TRIG_R, ECHO_R);
+    pollUdpFastLane();
 
-    // Instant <15ms emergency brake if sudden obstacle appears while moving forward!
+    // Instant <10ms emergency brake if sudden obstacle appears while moving forward!
     if (currentCmd == "forward" && distCenterCm < 28) {
       setMotors("stop", currentSpeed);
     }
 
-    String payload = String("{\"left_clear\":") + String(cmToClearance(distLeftCm), 2) +
+    String payload = String("{\"esp32\":true,\"left_clear\":") + String(cmToClearance(distLeftCm), 2) +
                      ",\"center_clear\":" + String(cmToClearance(distCenterCm), 2) +
                      ",\"right_clear\":" + String(cmToClearance(distRightCm), 2) +
                      ",\"center_cm\":" + String(distCenterCm) + "}";

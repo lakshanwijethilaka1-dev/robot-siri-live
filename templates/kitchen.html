@@ -224,25 +224,23 @@
       renderOrders();
     }
 
-    async function pollOrders() {
-      try {
-        const [ordRes, stRes] = await Promise.all([fetch('/api/orders'), fetch('/api/state')]);
-        const orders = await ordRes.json();
-        const st = await stRes.json();
+    let kdsSseLive = false;
 
-        const ap = st.autopilot || {};
-        const nav = st.nav || {};
-        const phSi = PHASE_SI[ap.phase] || ap.phase || 'සූදානම්';
-        document.getElementById('kpiRobotMode').textContent = nav.nav_status === 'AVOIDING_OBSTACLE' ? 'බාධක මඟහරියි' : phSi;
-        if (ap.phase === 'AWAITING_PICKUP') {
-          document.getElementById('kpiRobotTarget').textContent = `🍽️ ${(ap.destination||'').replace('Table ','මේස ')} කෑම ගන්නා තුරු (${ap.pickup_remaining_sec || 0}s)`;
-        } else if (ap.phase === 'DELIVERING' || ap.phase === 'RETURNING_KITCHEN' || ap.phase === 'PATROLLING') {
-          document.getElementById('kpiRobotTarget').textContent = `ගමන් කරයි → ${(ap.destination || st.moving_target || 'කුස්සිය').replace('Table ','මේස ')}`;
-        } else {
-          document.getElementById('kpiRobotTarget').textContent = ap.enabled ? '🤖 ස්වයංක්‍රීයව සූදානම්' : '🕹️ අතින් පාලන මාදිලිය';
-        }
-        document.getElementById('kdsApPill').innerHTML = `<span class="status-dot"></span>${ap.enabled ? ('ස්වයංක්‍රීය: ' + phSi) : 'අතින් පාලනය'}`;
+    function applyKitchenSnapshot(st, orders) {
+      const ap = (st && st.autopilot) || {};
+      const nav = (st && st.nav) || {};
+      const phSi = PHASE_SI[ap.phase] || ap.phase || 'සූදානම්';
+      document.getElementById('kpiRobotMode').textContent = nav.nav_status === 'AVOIDING_OBSTACLE' ? 'බාධක මඟහරියි' : phSi;
+      if (ap.phase === 'AWAITING_PICKUP') {
+        document.getElementById('kpiRobotTarget').textContent = `🍽️ ${(ap.destination||'').replace('Table ','මේස ')} කෑම ගන්නා තුරු (${ap.pickup_remaining_sec || 0}s)`;
+      } else if (ap.phase === 'DELIVERING' || ap.phase === 'RETURNING_KITCHEN' || ap.phase === 'PATROLLING') {
+        document.getElementById('kpiRobotTarget').textContent = `ගමන් කරයි → ${(ap.destination || st.moving_target || 'කුස්සිය').replace('Table ','මේස ')}`;
+      } else {
+        document.getElementById('kpiRobotTarget').textContent = ap.enabled ? '🤖 ස්වයංක්‍රීයව සූදානම්' : '🕹️ අතින් පාලන මාදිලිය';
+      }
+      document.getElementById('kdsApPill').innerHTML = `<span class="status-dot"></span>${kdsSseLive ? '⚡ ' : ''}${ap.enabled ? ('ස්වයංක්‍රීය: ' + phSi) : 'අතින් පාලනය'}`;
 
+      if (Array.isArray(orders)) {
         let hasNew = false;
         orders.forEach(o => {
           if (!knownOrderIds.has(o.id)) {
@@ -255,7 +253,28 @@
 
         ORDERS = orders;
         renderOrders();
+      }
+    }
+
+    async function pollOrders(force = false) {
+      if (kdsSseLive && !force) return;
+      try {
+        const [ordRes, stRes] = await Promise.all([fetch('/api/orders'), fetch('/api/state')]);
+        applyKitchenSnapshot(await stRes.json(), await ordRes.json());
       } catch (e) {}
+    }
+
+    if ('EventSource' in window) {
+      const kdsEs = new EventSource('/api/stream?role=kitchen');
+      kdsEs.onopen = () => { kdsSseLive = true; };
+      kdsEs.onmessage = (ev) => {
+        kdsSseLive = true;
+        try {
+          const data = JSON.parse(ev.data);
+          applyKitchenSnapshot(data, data.orders || ORDERS);
+        } catch (e) {}
+      };
+      kdsEs.onerror = () => { kdsSseLive = false; };
     }
 
     function renderOrders() {

@@ -1526,8 +1526,10 @@
       const fd = new FormData();
       if (audioBlob) fd.append('audio', audioBlob, 'voice.webm');
       if (text) fd.append('text', text);
-      const frameBlob = await captureCameraBlob();
-      if (frameBlob) fd.append('frame', frameBlob, 'cam.jpg');
+      if (text === '[PROACTIVE_CUSTOMER_ARRIVED]') {
+        const frameBlob = await captureCameraBlob();
+        if (frameBlob) fd.append('frame', frameBlob, 'cam.jpg');
+      }
       fd.append('table', document.getElementById('tableSelect').value);
       fd.append('surface', 'customer_head');
       fd.append('cart', JSON.stringify(CART));
@@ -1607,11 +1609,12 @@
           lastLoudTs = now;
           if (!isRecording) startVoiceRecording();
         } else if (isRecording) {
-          if (now - lastLoudTs > 1050 || now - speechStartTs > 11500) {
+          // Fast 580ms end-of-speech trigger for snappy real-time voice command turnaround!
+          if (now - lastLoudTs > 580 || now - speechStartTs > 9500) {
             stopVoiceRecording();
           }
         }
-      }, 60);
+      }, 50);
     }
 
     // Fallback WebSpeech recognition ONLY if getUserMedia mic stream wasn't available
@@ -1630,7 +1633,7 @@
             if (txt && !isBusySpeakingOrThinking) sendGeminiVoiceTurn({ text: txt });
           }
         };
-        recog.onend = () => { setTimeout(() => { try { recog.start(); } catch (e) {} }, 350); };
+        recog.onend = () => { setTimeout(() => { try { recog.start(); } catch (e) {} }, 250); };
         recog.start();
       } catch (e) {}
     }
@@ -1643,75 +1646,111 @@
       } catch (e) {}
     }
 
+    let custSseLive = false;
+    let outboundQueueBusy = false;
+    const pendingOutboundItems = [];
+
+    async function drainOutboundEvents() {
+      if (outboundQueueBusy) return;
+      outboundQueueBusy = true;
+      while (pendingOutboundItems.length) {
+        const msg = pendingOutboundItems.shift();
+        if (msg.type === 'speak') {
+          if (msg.text) document.getElementById('replyText').textContent = msg.text;
+          if (msg.lang) document.getElementById('detectedLangBadge').textContent = LANG_LABELS[msg.lang] || LANG_LABELS.si;
+          setRobotEmotion(msg.emotion || 'excited');
+          await playRobotVoiceBase64(msg.audio_b64, msg.text || '', msg.lang || 'si');
+        } else if (msg.type === 'ui') {
+          if (msg.action === 'open_menu') toggleMenuDrawer(true);
+          else if (msg.action === 'close_menu') toggleMenuDrawer(false);
+          else if (msg.action === 'set_table' && msg.value) {
+            document.getElementById('tableSelect').value = msg.value;
+            showToast(`🪑 ${msg.value.replace('Table ', 'මේස අංක ')}`);
+          } else if (msg.action === 'emotion' && msg.value) {
+            setRobotEmotion(msg.value);
+          }
+        }
+      }
+      outboundQueueBusy = false;
+    }
+
+    function applyCustomerLiveState(st) {
+      if (!st) return;
+      if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) {
+        setRobotMode('MOVING');
+      } else if (st.mode !== 'MOVING' && ROBOT_MODE === 'MOVING' && !isBusySpeakingOrThinking && !isRecording) {
+        setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
+      }
+
+      if (st.autopilot) {
+        AUTOPILOT_ENABLED = !!st.autopilot.enabled;
+        const apBadge = document.getElementById('autopilotHudBadge');
+        const navSt = st.nav ? st.nav.nav_status : 'IDLE';
+        const phMap = {
+          STANDBY: 'සූදානම්',
+          DELIVERING: 'ගමන් කරයි',
+          AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
+          RETURNING_KITCHEN: 'කුස්සියට එමින්',
+          PATROLLING: 'සංචාරයේ'
+        };
+        if (navSt === 'AVOIDING_OBSTACLE') {
+          apBadge.textContent = '🛡️ බාධකය මඟහරියි!';
+          apBadge.style.borderColor = '#f59e0b';
+          apBadge.style.color = '#fde68a';
+        } else if (!st.autopilot.enabled) {
+          apBadge.textContent = '🕹️ අතින් පාලනය';
+          apBadge.style.borderColor = '#64748b';
+          apBadge.style.color = '#cbd5e1';
+        } else {
+          const dest = st.autopilot.destination ? ` → ${st.autopilot.destination.replace('Table ', 'මේස ')}` : '';
+          apBadge.textContent = `🤖 ස්වයංක්‍රීය: ${phMap[st.autopilot.phase] || st.autopilot.phase}${st.autopilot.phase === 'STANDBY' ? '' : dest}`;
+          apBadge.style.borderColor = 'rgba(0, 229, 255, 0.45)';
+          apBadge.style.color = '#7ef4ff';
+        }
+
+        const pBanner = document.getElementById('pickupBanner');
+        if (st.autopilot.phase === 'AWAITING_PICKUP') {
+          pBanner.classList.add('show');
+          document.getElementById('pickupTableTitle').textContent =
+            `${(st.autopilot.destination || 'මේස').replace('Table ', 'මේස අංක ')} ආහාර ඇණවුම (${st.autopilot.active_order_id || ''})`;
+          document.getElementById('pickupCountdownSec').textContent = st.autopilot.pickup_remaining_sec ?? 0;
+        } else {
+          pBanner.classList.remove('show');
+        }
+      }
+
+      if (Array.isArray(st.outbound) && st.outbound.length) {
+        pendingOutboundItems.push(...st.outbound);
+        drainOutboundEvents();
+      }
+    }
+
     function startOutboundPoller() {
+      const pill = document.getElementById('liveConnPill');
+      if ('EventSource' in window) {
+        const es = new EventSource('/api/stream?role=customer');
+        es.onopen = () => {
+          custSseLive = true;
+          if (pill) pill.innerHTML = '<span class="status-dot"></span>⚡ LIVE';
+        };
+        es.onmessage = (ev) => {
+          custSseLive = true;
+          try { applyCustomerLiveState(JSON.parse(ev.data)); } catch (e) {}
+        };
+        es.onerror = () => {
+          custSseLive = false;
+          if (pill) pill.innerHTML = '<span class="status-dot"></span>SYNC';
+        };
+      }
+
+      // Automatic fallback poll ONLY if persistent SSE stream temporarily drops
       setInterval(async () => {
+        if (custSseLive) return;
         try {
           const res = await fetch('/api/state?consume=1');
-          const st = await res.json();
-          if (st.mode === 'MOVING' && !isBusySpeakingOrThinking) {
-            setRobotMode('MOVING');
-          } else if (st.mode !== 'MOVING' && ROBOT_MODE === 'MOVING' && !isBusySpeakingOrThinking && !isRecording) {
-            setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-          }
-
-          if (st.autopilot) {
-            AUTOPILOT_ENABLED = !!st.autopilot.enabled;
-            const apBadge = document.getElementById('autopilotHudBadge');
-            const navSt = st.nav ? st.nav.nav_status : 'IDLE';
-            const phMap = {
-              STANDBY: 'සූදානම්',
-              DELIVERING: 'ගමන් කරයි',
-              AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
-              RETURNING_KITCHEN: 'කුස්සියට එමින්',
-              PATROLLING: 'සංචාරයේ'
-            };
-            if (navSt === 'AVOIDING_OBSTACLE') {
-              apBadge.textContent = '🛡️ බාධකය මඟහරියි!';
-              apBadge.style.borderColor = '#f59e0b';
-              apBadge.style.color = '#fde68a';
-            } else if (!st.autopilot.enabled) {
-              apBadge.textContent = '🕹️ අතින් පාලනය';
-              apBadge.style.borderColor = '#64748b';
-              apBadge.style.color = '#cbd5e1';
-            } else {
-              const dest = st.autopilot.destination ? ` → ${st.autopilot.destination.replace('Table ', 'මේස ')}` : '';
-              apBadge.textContent = `🤖 ස්වයංක්‍රීය: ${phMap[st.autopilot.phase] || st.autopilot.phase}${st.autopilot.phase === 'STANDBY' ? '' : dest}`;
-              apBadge.style.borderColor = 'rgba(0, 229, 255, 0.45)';
-              apBadge.style.color = '#7ef4ff';
-            }
-
-            const pBanner = document.getElementById('pickupBanner');
-            if (st.autopilot.phase === 'AWAITING_PICKUP') {
-              pBanner.classList.add('show');
-              document.getElementById('pickupTableTitle').textContent =
-                `${(st.autopilot.destination || 'මේස').replace('Table ', 'මේස අංක ')} ආහාර ඇණවුම (${st.autopilot.active_order_id || ''})`;
-              document.getElementById('pickupCountdownSec').textContent = st.autopilot.pickup_remaining_sec ?? 0;
-            } else {
-              pBanner.classList.remove('show');
-            }
-          }
-
-          if (Array.isArray(st.outbound) && st.outbound.length) {
-            for (const msg of st.outbound) {
-              if (msg.type === 'speak') {
-                if (msg.text) document.getElementById('replyText').textContent = msg.text;
-                if (msg.lang) document.getElementById('detectedLangBadge').textContent = LANG_LABELS[msg.lang] || LANG_LABELS.si;
-                setRobotEmotion(msg.emotion || 'excited');
-                await playRobotVoiceBase64(msg.audio_b64, msg.text || '', msg.lang || 'si');
-              } else if (msg.type === 'ui') {
-                if (msg.action === 'open_menu') toggleMenuDrawer(true);
-                else if (msg.action === 'close_menu') toggleMenuDrawer(false);
-                else if (msg.action === 'set_table' && msg.value) {
-                  document.getElementById('tableSelect').value = msg.value;
-                  showToast(`🪑 ${msg.value.replace('Table ', 'මේස අංක ')}`);
-                } else if (msg.action === 'emotion' && msg.value) {
-                  setRobotEmotion(msg.value);
-                }
-              }
-            }
-          }
+          applyCustomerLiveState(await res.json());
         } catch (e) {}
-      }, 1200);
+      }, 1500);
     }
 
     document.getElementById('micOrbBtn').addEventListener('click', () => {
