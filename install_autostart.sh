@@ -93,18 +93,28 @@ else
   echo "[3/5] HTTPS සහතික දැනටමත් පවතී ($USER_HOME/cert.pem) ✅"
 fi
 
-# 4. Clean old muddy cache & verify HD Clear Male Robot Voice (-4Hz, +0%) + 56-Item Menu
-echo "[4/5] HD පැහැදිලි පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher @ -4Hz) සහ මයික් වර්ධකය සකසමින්..."
+# 4. Clean old fast/muddy cache & verify Pure Slower Male Voice (-14% rate, +0Hz studio pitch) + 56 Unique Menu Photos
+echo "[4/5] පැහැදිලි සහ සන්සුන් පිරිමි හඬ (Sameera / Kumar / Christopher @ -14% වේගය, +0Hz) සහ මෙනුපත සකසමින්..."
 rm -f "$APP_DIR/tts_cache/"*.mp3 "$APP_DIR/tts_cache/"*.wav 2>/dev/null || true
 HOME="$USER_HOME" "$VENV_DIR/bin/python" -c "
 import siri_live_server as srv
 menu = srv.load_menu()
-s = srv.save_settings({'speech_pitch': '-4Hz', 'speech_rate': '+0%', 'robot_voice_fx': True, 'gemini_thinking_budget': 30})
+uniq_photos = len({m.get('photo') for m in menu})
+s = srv.save_settings({
+    'speech_pitch': '+0Hz',
+    'speech_rate': '-14%',
+    'robot_voice_fx': False,
+    'gemini_thinking_budget': 30,
+    '_manual_pitch_v3': True,
+    '_manual_rate_v3': True,
+    '_manual_fx_v3': True,
+})
 key = srv.load_gemini_api_key()
 has_key = bool(key)
+mode = 'Vertex AI (AQ.)' if key.startswith('AQ.') else ('AI Studio (AIza)' if has_key else 'Local Hybrid Voice')
 audio, mime, eng = srv.synthesize_male_voice_audio('ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.', 'si')
-print(f'   -> මෙනුවේ ආහාර ගණන: {len(menu)} | Gemini API Key: {\"සක්‍රීයයි ✅ (\" + key[:8] + \"...)\" if has_key else \"හමු නොවීය ❌ (~/.gemini_key පරීක්ෂා කරන්න)\"}')
-print(f'   -> HD පිරිමි රොබෝ හඬ සූදානම්! Engine: {eng} | Pitch: {s.get(\"speech_pitch\")} | Bytes: {len(audio)} | Gemini හිත: {s.get(\"gemini_thinking_budget\")}')
+print(f'   -> මෙනුවේ ආහාර ගණන: {len(menu)} (වෙනස් පින්තූර {uniq_photos}) | Gemini AI: {mode} ' + (f'✅ ({key[:8]}...)' if has_key else '(ආහාර 56ම Local Voice මඟින්ද වැඩ!)'))
+print(f'   -> පැහැදිලි පිරිමි හඬ සූදානම්! Engine: {eng} | වේගය: {s.get(\"speech_rate\")} | Pitch: {s.get(\"speech_pitch\")} | Bytes: {len(audio)}')
 " || true
 sudo chown -R "$RUN_USER:$RUN_USER" "$APP_DIR" 2>/dev/null || true
 
@@ -159,8 +169,8 @@ if [ "$LIVE_OK" = "1" ]; then
 else
   echo " ⚠️ සේවාව ආරම්භ වෙමින් පවතී — පරීක්ෂා කිරීමට: sudo systemctl status robot-siri-live"
 fi
-echo " 🎙️ HD පැහැදිලි පිරිමි රොබෝ කටහඬ: සක්‍රීයයි (Sameera • Kumar • Christopher @ -4Hz)"
-echo " 🎤 Far-Field දුරකථන මයික් වර්ධකය (3.6× + 16kHz WAV): සක්‍රීයයි | 🧠 Gemini හිත: 30"
+echo " 🎙️ සන්සුන් හා පැහැදිලි පිරිමි හඬ: සක්‍රීයයි (Sameera • Kumar • Christopher @ -14%, +0Hz)"
+echo " 🍽️ ආහාර 56ම වෙනස් පින්තූර 56ක් සහිත පූර්ණ-තිර මෙනුපත + සජීවී කැමරා ඇස්: සක්‍රීයයි"
 echo "------------------------------------------------------------------"
 echo " 📱 රොබෝගේ මුහුණත (Phone):      https://${IP_ADDR}:5443/"
 echo " 🍳 කුස්සියේ පුවරුව (Kitchen):    https://${IP_ADDR}:5443/kitchen"

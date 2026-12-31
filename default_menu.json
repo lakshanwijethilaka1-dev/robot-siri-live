@@ -56,7 +56,7 @@
     "name_ta": "மீன் ரோல்",
     "price": 100,
     "category": "Short Eats",
-    "photo": "/static/foods/chicken_roll.jpg",
+    "photo": "/static/foods/maalu_rolls.svg",
     "available": true
   },
   {
@@ -76,7 +76,7 @@
     "name_ta": "முட்டை பற்றீஸ்",
     "price": 80,
     "category": "Short Eats",
-    "photo": "/static/foods/crispy_samosa.jpg",
+    "photo": "/static/foods/biththara_patties.svg",
     "available": true
   },
   {
@@ -86,7 +86,7 @@
     "name_ta": "மரக்கறி ரொட்டி",
     "price": 80,
     "category": "Short Eats",
-    "photo": "/static/foods/crispy_samosa.jpg",
+    "photo": "/static/foods/elawalu_roti.svg",
     "available": true
   },
   {
@@ -96,7 +96,7 @@
     "name_ta": "மீன் ரொட்டி",
     "price": 100,
     "category": "Short Eats",
-    "photo": "/static/foods/crispy_samosa.jpg",
+    "photo": "/static/foods/maalu_roti.svg",
     "available": true
   },
   {
@@ -116,7 +116,7 @@
     "name_ta": "ஆம்லெட் பர்கர் பன்",
     "price": 250,
     "category": "Buns & Subs",
-    "photo": "/static/foods/grill_chicken_sub.jpg",
+    "photo": "/static/foods/omelette_burger_bun.svg",
     "available": true
   },
   {
@@ -126,7 +126,7 @@
     "name_ta": "ஹாட் டாக்",
     "price": 300,
     "category": "Buns & Subs",
-    "photo": "/static/foods/grill_chicken_sub.jpg",
+    "photo": "/static/foods/hot_dog.svg",
     "available": true
   },
   {
@@ -206,7 +206,7 @@
     "name_ta": "முட்டை கொத்து",
     "price": 700,
     "category": "Kottu",
-    "photo": "/static/foods/biththara_idi_appa_kottu.jpg",
+    "photo": "/static/foods/biththara_kottu.svg",
     "available": true
   },
   {
@@ -266,7 +266,7 @@
     "name_ta": "ஸ்பெஷல் கொத்து",
     "price": 1100,
     "category": "Kottu",
-    "photo": "/static/foods/mix_kottu.jpg",
+    "photo": "/static/foods/special_kottu.svg",
     "available": true
   },
   {
@@ -276,7 +276,7 @@
     "name_ta": "முட்டை பிரைட் ரைஸ்",
     "price": 700,
     "category": "Fried Rice",
-    "photo": "/static/foods/omelette_fried_rice.jpg",
+    "photo": "/static/foods/biththara_fried_rice.svg",
     "available": true
   },
   {
@@ -326,7 +326,7 @@
     "name_ta": "ஸ்பெஷல் பிரைட் ரைஸ்",
     "price": 1100,
     "category": "Fried Rice",
-    "photo": "/static/foods/mix_fried_rice.jpg",
+    "photo": "/static/foods/special_fried_rice.svg",
     "available": true
   },
   {
@@ -336,7 +336,7 @@
     "name_ta": "முட்டை நூடுல்ஸ்",
     "price": 450,
     "category": "Noodles",
-    "photo": "/static/foods/chicken_noodles.jpg",
+    "photo": "/static/foods/egg_noodles.svg",
     "available": true
   },
   {
@@ -406,7 +406,7 @@
     "name_ta": "முட்டை ரொட்டி",
     "price": 110,
     "category": "Roti & Hoppers",
-    "photo": "/static/foods/parata.jpg",
+    "photo": "/static/foods/biththara_roti.svg",
     "available": true
   },
   {
@@ -426,7 +426,7 @@
     "name_ta": "தோசை",
     "price": 60,
     "category": "Roti & Hoppers",
-    "photo": "/static/foods/masala_thosai.jpg",
+    "photo": "/static/foods/plain_thosai.svg",
     "available": true
   },
   {
@@ -486,7 +486,7 @@
     "name_ta": "மீன் அம்புல்தியல்",
     "price": 450,
     "category": "Curries",
-    "photo": "/static/foods/fish_curry.jpg",
+    "photo": "/static/foods/maalu_ambul_thiyal.svg",
     "available": true
   },
   {
@@ -496,7 +496,7 @@
     "name_ta": "முள்ளங்கி பால் கறி",
     "price": 350,
     "category": "Curries",
-    "photo": "/static/foods/ala_kiri_hodi.jpg",
+    "photo": "/static/foods/raabu_kirata.svg",
     "available": true
   },
   {
@@ -506,7 +506,7 @@
     "name_ta": "முள்ளங்கி பிரட்டல்",
     "price": 380,
     "category": "Curries",
-    "photo": "/static/foods/parippu_curry.jpg",
+    "photo": "/static/foods/raabu_thel_daala.svg",
     "available": true
   },
   {
@@ -516,7 +516,7 @@
     "name_ta": "சிறகவரை பிரட்டல்",
     "price": 380,
     "category": "Curries",
-    "photo": "/static/foods/parippu_curry.jpg",
+    "photo": "/static/foods/dambala_thel_daala.svg",
     "available": true
   },
   {

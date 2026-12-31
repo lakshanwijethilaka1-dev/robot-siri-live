@@ -80,21 +80,22 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
         const res = await fetch('/api/live/interact', { method: 'POST', body: fd });
         const data = await res.json();
         if (onActionDone) onActionDone(data);
-        if (data && data.audio_b64 && audioCtx) {
+        if (data && data.audio_b64) {
           setLabel('🔊 ' + (data.reply || 'කතා කරයි...').slice(0, 26), true);
           const bin = atob(data.audio_b64);
           const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          const decoded = await audioCtx.decodeAudioData(bytes.buffer.slice(0));
-          const src = audioCtx.createBufferSource();
-          src.buffer = decoded;
-          const clar = audioCtx.createBiquadFilter();
-          clar.type = 'peaking'; clar.frequency.value = 3100; clar.Q.value = 0.85; clar.gain.value = 4.0;
-          const gain = audioCtx.createGain();
-          gain.gain.value = 1.35;
-          src.connect(clar); clar.connect(gain); gain.connect(audioCtx.destination);
-          src.onended = donePlay;
-          src.start(0);
+          const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+          const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+          const audio = new Audio(blobUrl);
+          audio.volume = 1.0;
+          const finishAudio = () => {
+            URL.revokeObjectURL(blobUrl);
+            donePlay();
+          };
+          audio.onended = finishAudio;
+          audio.onerror = finishAudio;
+          audio.play().catch(finishAudio);
         } else {
           donePlay();
         }

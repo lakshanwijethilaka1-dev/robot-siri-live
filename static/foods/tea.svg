@@ -1,9 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
-      <defs><radialGradient id="bg" cx="50%" cy="50%" r="70%"><stop offset="0%" stop-color="#2c1910"/><stop offset="100%" stop-color="#0b111d"/></radialGradient></defs>
-      <rect width="320" height="240" fill="url(#bg)"/>
-      <ellipse cx="160" cy="188" rx="68" ry="15" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.35"/>
-      <path d="M118 88 L202 88 L190 182 Q160 192 130 182 Z" fill="#9a3412" stroke="#fde68a" stroke-opacity="0.55" stroke-width="3"/>
-      <ellipse cx="160" cy="88" rx="42" ry="10" fill="#c2410c" stroke="#fed7aa" stroke-width="2"/>
-      <path d="M200 105 C226 105 226 155 194 158" fill="none" stroke="#fed7aa" stroke-width="6" stroke-linecap="round"/>
-      <path d="M145 68 Q152 52 145 38 M165 65 Q172 48 165 34 M182 70 Q189 55 182 42" fill="none" stroke="#cbd5e1" stroke-opacity="0.55" stroke-width="3" stroke-linecap="round"/>
-    </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <radialGradient id="bg_tea" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#9a3412"/>
+      <stop offset="100%" stop-color="#2e1005"/>
+    </radialGradient>
+    <radialGradient id="plate_tea" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="80%" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#fdba74" stop-opacity="0.5"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg_tea)"/>
+  <circle cx="200" cy="128" r="88" fill="url(#plate_tea)" stroke="#fdba74" stroke-opacity="0.55" stroke-width="3"/>
+  <circle cx="200" cy="128" r="70" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="200" y="148" font-size="68" text-anchor="middle">☕</text>
+  <rect x="16" y="226" width="368" height="58" rx="12" fill="#060c18" fill-opacity="0.78" stroke="#fdba74" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="200" y="251" font-family="Noto Sans Sinhala, sans-serif" font-size="20" font-weight="800" fill="#ffffff" text-anchor="middle">තේ</text>
+  <text x="200" y="272" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#fdba74" text-anchor="middle">Hot Ceylon Plain Tea</text>
+</svg>

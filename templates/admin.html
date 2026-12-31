@@ -591,18 +591,18 @@
           <div>
             <label class="field-label">කතා කරන වේගය (පැහැදිලි බව)</label>
             <select id="rateSelect" class="input-field">
-              <option value="-6%">ඉතා සන්සුන් හා පැහැදිලි (-6%)</option>
-              <option value="+0%" selected>නිර්දේශිත ඉතා පැහැදිලි (+0%)</option>
-              <option value="+6%">මඳක් වේගවත් (+6%)</option>
-              <option value="+12%">වේගවත් (+12%)</option>
+              <option value="-22%">ඉතාම හෙමින් හා පැහැදිලි (-22%)</option>
+              <option value="-14%" selected>නිර්දේශිත සන්සුන් හා ඉතා පැහැදිලි (-14%)</option>
+              <option value="-8%">මඳක් හෙමින් (-8%)</option>
+              <option value="+0%">සාමාන්‍ය වේගය (+0%)</option>
             </select>
           </div>
           <div>
-            <label class="field-label">🤖 පිරිමි රොබෝ කටහඬේ ස්වරය (HD Male Pitch)</label>
+            <label class="field-label">🤖 පිරිමි රොබෝ කටහඬේ ස්වරය (Studio Male Pitch)</label>
             <select id="pitchSelect" class="input-field">
-              <option value="-4Hz" selected>නිර්දේශිත ඉතා පැහැදිලි පිරිමි හඬ (-4Hz)</option>
-              <option value="-2Hz">ස්වභාවික තියුණු පිරිමි හඬ (-2Hz)</option>
-              <option value="-7Hz">ගැඹුරු පිරිමි රොබෝ හඬ (-7Hz)</option>
+              <option value="+0Hz" selected>නිර්දේශිත ස්වභාවික Studio පැහැදිලි පිරිමි හඬ (+0Hz)</option>
+              <option value="-3Hz">මඳක් ගැඹුරු පිරිමි හඬ (-3Hz)</option>
+              <option value="-6Hz">ගැඹුරු පිරිමි රොබෝ හඬ (-6Hz)</option>
               <option value="-10Hz">ඉතා ගැඹුරු Bass පිරිමි හඬ (-10Hz)</option>
             </select>
           </div>
@@ -610,23 +610,39 @@
 
         <div style="padding:11px 13px;border-radius:12px;background:rgba(0,229,255,0.07);border:1px solid var(--border-cyan);display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-            <strong style="color:var(--cyan);font-size:0.86rem;">🎙️ 100% HD පැහැදිලි පිරිමි රොබෝ කටහඬ (ගැහැණු හඬවල් අවහිර කර ඇත)</strong>
+            <strong style="color:var(--cyan);font-size:0.86rem;">🎙️ 100% පිරිසිදු පැහැදිලි පිරිමි කටහඬ (ගැහැණු හඬවල් අවහිර කර ඇත)</strong>
             <span id="voiceEngineStatusBadge" class="status-pill" style="font-size:0.71rem;">පරීක්ෂා කරමින්...</span>
           </div>
-          <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#cbd5e1;cursor:pointer;">
-            <input type="checkbox" id="robotVoiceFxCheck" checked style="accent-color:#00e5ff;" />
-            🔊 HD පැහැදිලි කටහඬ හා ශබ්ද වර්ධකය සක්‍රීය කරන්න (3.1kHz Vocal Clarity EQ + Loudness Boost)
+          <label style="display:flex;align-items:center;gap:8px;font-size:0.79rem;color:#cbd5e1;cursor:pointer;">
+            <input type="checkbox" id="robotVoiceFxCheck" style="accent-color:#00e5ff;" />
+            🔊 අමතර රොබෝ EQ ප්‍රයෝගය (අක්‍රීය කළ විට 100% ස්වභාවික පැහැදිලි Studio හඬ ඇසේ — නිර්දේශිතයි)
           </label>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-cyan" style="flex:1;font-size:0.76rem;padding:7px 10px;" onclick="testMaleRobotVoice('si')">
-              🔊 සිංහල පිරිමි රොබෝ හඬ පරීක්ෂා කරන්න
+              🔊 සිංහල පැහැදිලි පිරිමි හඬ පරීක්ෂා කරන්න
             </button>
             <button type="button" class="btn" style="font-size:0.76rem;padding:7px 10px;" onclick="testMaleRobotVoice('ta')">
               🔊 தமிழ் ஆண் குரல்
             </button>
             <button type="button" class="btn" style="font-size:0.76rem;padding:7px 10px;" onclick="testMaleRobotVoice('en')">
-              🔊 English Male Robot
+              🔊 English Male Voice
             </button>
+          </div>
+        </div>
+
+        <div style="padding:11px 13px;border-radius:12px;background:rgba(16,185,129,0.07);border:1px solid rgba(16,185,129,0.35);display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+            <strong style="color:#34d399;font-size:0.86rem;">🔑 Gemini AI මොළය (AIza... හෝ AQ.... යතුර)</strong>
+            <span id="geminiKeyStatusBadge" class="status-pill" style="font-size:0.71rem;">පරීක්ෂා කරමින්...</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="geminiApiKeyInput" type="password" class="input-field" style="flex:1;min-width:190px;" placeholder="~/.gemini_key ස්වයංක්‍රීයව ගනී — නැතහොත් නව AIza... යතුරක් මෙහි යොදන්න" />
+            <button type="button" class="btn btn-cyan" style="font-size:0.76rem;padding:7px 11px;" onclick="testGeminiAiConnection()">
+              🧪 Gemini AI පරීක්ෂා කරන්න
+            </button>
+          </div>
+          <div id="geminiTestResultTxt" style="font-size:0.73rem;color:var(--text-muted);">
+            💡 යතුරක් නොමැති වුවද ආහාර 56ම, මෙනුපත සහ මේස ගමන් 100% කටහඬින් ක්‍රියා කරයි!
           </div>
         </div>
 
@@ -1133,7 +1149,8 @@
       document.getElementById('pwmValLabel').textContent = s.motor_speed || 180;
       if (s.speech_rate) document.getElementById('rateSelect').value = s.speech_rate;
       if (s.speech_pitch) document.getElementById('pitchSelect').value = s.speech_pitch;
-      document.getElementById('robotVoiceFxCheck').checked = s.robot_voice_fx !== false;
+      document.getElementById('robotVoiceFxCheck').checked = Boolean(s.robot_voice_fx);
+      document.getElementById('geminiApiKeyInput').value = s.gemini_api_key || '';
       document.getElementById('thinkingBudgetInput').value = (s.gemini_thinking_budget ?? 30);
       document.getElementById('esp32IpInput').value = s.esp32_ip || '';
       document.getElementById('waPhoneInput').value = s.whatsapp_number || '0768886814';
@@ -1363,26 +1380,62 @@
         const res = await fetch('/api/voice/status');
         const data = await res.json();
         const badge = document.getElementById('voiceEngineStatusBadge');
+        const gBadge = document.getElementById('geminiKeyStatusBadge');
         if (data.ok && data.voice) {
           const v = data.voice;
           const tier = v.edge_tts_installed
-            ? '✅ Neural පිරිමි රොබෝ හඬ සක්‍රීයයි (Sameera/Kumar/Christopher)'
-            : (v.gemini_male_tts_ready ? '✅ Gemini පිරිමි රොබෝ හඬ (Charon)' : (v.espeak_male_robot_ready ? '✅ Offline පිරිමි රොබෝ හඬ (+m3)' : '⚠️ install_autostart.sh ධාවනය කරන්න'));
-          badge.textContent = `${tier} • ${v.speech_pitch}`;
+            ? '✅ Neural පැහැදිලි පිරිමි හඬ (Sameera/Kumar/Christopher)'
+            : (v.gemini_male_tts_ready ? '✅ Gemini පිරිමි හඬ (Charon)' : (v.espeak_male_robot_ready ? '✅ Offline පිරිමි හඬ (+m3)' : '⚠️ update_siri.sh ධාවනය කරන්න'));
+          badge.textContent = `${tier} • ${v.speech_rate || '-14%'} • ${v.speech_pitch || '+0Hz'}`;
+          if (gBadge) {
+            if (v.gemini_stt_ready) {
+              gBadge.textContent = `✅ ${v.gemini_mode || 'සක්‍රීයයි'} (${v.gemini_key_prefix || ''})`;
+            } else {
+              gBadge.textContent = '🌐 Local කටහඬ හඳුනාගැනීම සක්‍රීයයි';
+            }
+          }
         }
       } catch (e) {}
     }
 
+    async function testGeminiAiConnection() {
+      const resBox = document.getElementById('geminiTestResultTxt');
+      const apiKey = (document.getElementById('geminiApiKeyInput').value || '').trim();
+      resBox.style.color = '#7ef4ff';
+      resBox.textContent = '⏳ Gemini AI සම්බන්ධතාවය පරීක්ෂා කරමින්...';
+      try {
+        const res = await fetch('/api/ai/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ api_key: apiKey })
+        });
+        const data = await res.json();
+        refreshVoiceStatus();
+        if (data.ok) {
+          resBox.style.color = '#34d399';
+          resBox.textContent = `✅ සාර්ථකයි (${data.key_mode} — ${data.key_prefix || ''}): “${data.reply}”`;
+        } else {
+          resBox.style.color = '#fcd34d';
+          resBox.textContent = `⚠️ Cloud AI දෝෂයකි (${data.key_mode}): ${data.error} — එහෙත් ආහාර 56ම Local කටහඬින් 100% වැඩ!`;
+        }
+      } catch (e) {
+        resBox.style.color = '#fca5a5';
+        resBox.textContent = '⚠️ පරීක්ෂා කිරීමට නොහැකි විය.';
+      }
+    }
+
     async function testMaleRobotVoice(lang) {
+      const useFx = document.getElementById('robotVoiceFxCheck').checked;
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           speech_rate: document.getElementById('rateSelect').value,
           speech_pitch: document.getElementById('pitchSelect').value,
-          robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked,
-          _manual_pitch: true,
-          _manual_rate: true
+          robot_voice_fx: useFx,
+          _manual_pitch_v3: true,
+          _manual_rate_v3: true,
+          _manual_fx_v3: true
         })
       });
       const res = await fetch('/api/voice/test', {
@@ -1396,31 +1449,35 @@
         alert('පිරිමි හඬ ගොනුව ලබාගැනීමට Raspberry Pi හි bash update_siri.sh ධාවනය කරන්න!');
         return;
       }
-      if (!adminVoiceCtx) adminVoiceCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (adminVoiceCtx.state === 'suspended') await adminVoiceCtx.resume();
       const bin = atob(data.audio_b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+
+      if (!useFx) {
+        const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const audio = new Audio(blobUrl);
+        audio.volume = 1.0;
+        audio.onended = () => URL.revokeObjectURL(blobUrl);
+        audio.play().catch(() => URL.revokeObjectURL(blobUrl));
+        return;
+      }
+
+      if (!adminVoiceCtx) adminVoiceCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (adminVoiceCtx.state === 'suspended') await adminVoiceCtx.resume();
       try {
         const decoded = await adminVoiceCtx.decodeAudioData(bytes.buffer.slice(0));
         const src = adminVoiceCtx.createBufferSource();
         src.buffer = decoded;
-        if (document.getElementById('robotVoiceFxCheck').checked) {
-          const hp = adminVoiceCtx.createBiquadFilter();
-          hp.type = 'highpass'; hp.frequency.value = 85;
-          const warm = adminVoiceCtx.createBiquadFilter();
-          warm.type = 'peaking'; warm.frequency.value = 165; warm.Q.value = 1.1; warm.gain.value = 1.8;
-          const clar = adminVoiceCtx.createBiquadFilter();
-          clar.type = 'peaking'; clar.frequency.value = 3100; clar.Q.value = 0.85; clar.gain.value = 4.2;
-          const gain = adminVoiceCtx.createGain();
-          gain.gain.value = 1.35;
-          src.connect(hp); hp.connect(warm); warm.connect(clar); clar.connect(gain); gain.connect(adminVoiceCtx.destination);
-        } else {
-          src.connect(adminVoiceCtx.destination);
-        }
+        const hp = adminVoiceCtx.createBiquadFilter();
+        hp.type = 'highpass'; hp.frequency.value = 90;
+        const clar = adminVoiceCtx.createBiquadFilter();
+        clar.type = 'peaking'; clar.frequency.value = 2800; clar.Q.value = 0.9; clar.gain.value = 2.0;
+        const gain = adminVoiceCtx.createGain();
+        gain.gain.value = 1.0;
+        src.connect(hp); hp.connect(clar); clar.connect(gain); gain.connect(adminVoiceCtx.destination);
         src.start(0);
       } catch (e) {
-        const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
         const audio = new Audio(URL.createObjectURL(new Blob([bytes], { type: mime })));
         audio.play().catch(() => {});
       }
@@ -1429,25 +1486,29 @@
     async function saveSystemSettings() {
       const waPhone = document.getElementById('waPhoneInput').value.trim() || '0768886814';
       const thinkVal = Number(document.getElementById('thinkingBudgetInput').value ?? 30);
+      const payload = {
+        motor_speed: Number(document.getElementById('pwmSlider').value),
+        gemini_thinking_budget: Number.isFinite(thinkVal) ? thinkVal : 30,
+        esp32_ip: document.getElementById('esp32IpInput').value.trim(),
+        speech_rate: document.getElementById('rateSelect').value,
+        speech_pitch: document.getElementById('pitchSelect').value,
+        robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked,
+        whatsapp_number: waPhone,
+        whatsapp_callmebot_apikey: document.getElementById('waApiKeyInput').value.trim(),
+        _manual_pitch_v3: true,
+        _manual_rate_v3: true,
+        _manual_fx_v3: true
+      };
+      const gKey = (document.getElementById('geminiApiKeyInput').value || '').trim();
+      if (gKey) payload.gemini_api_key = gKey;
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          motor_speed: Number(document.getElementById('pwmSlider').value),
-          gemini_thinking_budget: Number.isFinite(thinkVal) ? thinkVal : 30,
-          esp32_ip: document.getElementById('esp32IpInput').value.trim(),
-          speech_rate: document.getElementById('rateSelect').value,
-          speech_pitch: document.getElementById('pitchSelect').value,
-          robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked,
-          whatsapp_number: waPhone,
-          whatsapp_callmebot_apikey: document.getElementById('waApiKeyInput').value.trim(),
-          _manual_pitch: true,
-          _manual_rate: true
-        })
+        body: JSON.stringify(payload)
       });
       document.getElementById('waNumLabel').textContent = waPhone;
       refreshVoiceStatus();
-      alert('HD පැහැදිලි පිරිමි රොබෝ කටහඬ, Gemini සිතීමේ මට්ටම (30) සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
+      alert('සන්සුන් පැහැදිලි පිරිමි හඬ, Gemini AI සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
     }
 
     // Wire Live Hold-to-Drive Stopwatch Teaching Buttons ([data-teachhold])

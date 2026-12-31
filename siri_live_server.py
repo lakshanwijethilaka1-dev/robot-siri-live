@@ -151,10 +151,11 @@ MALE_VOICES = dict(STRICT_MALE_VOICES)
 DEFAULT_SETTINGS = {
     "motor_speed": 180,
     "esp32_ip": "",
+    "gemini_api_key": "",
     "gemini_thinking_budget": 30,
-    "speech_rate": "+0%",
-    "speech_pitch": "-4Hz",
-    "robot_voice_fx": True,
+    "speech_rate": "-14%",
+    "speech_pitch": "+0Hz",
+    "robot_voice_fx": False,
     "volume": 1.0,
     "camera_stream": True,
     "hands_free_live": True,
@@ -192,15 +193,27 @@ DEFAULT_STATIONS = {
 def _extract_clean_aiza_key(raw: str) -> str:
     if not raw:
         return ""
-    m = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
-    if m:
-        return m.group(1).strip()
+    m_aiza = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
+    if m_aiza:
+        return m_aiza.group(1).strip()
+    m_aq = re.search(r"(AQ\.[0-9A-Za-z_.-]{24,140})", raw)
+    if m_aq:
+        return m_aq.group(1).strip()
     if "=" in raw:
         raw = raw.split("=", 1)[1].strip().strip('"').strip("'")
     return raw.strip().strip('"').strip("'")
 
 
 def load_gemini_api_key() -> str:
+    # 0. Admin-saved key override in settings.json (if configured via /admin UI)
+    if SETTINGS_FILE.is_file():
+        try:
+            s_raw = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+            admin_k = _extract_clean_aiza_key(str(s_raw.get("gemini_api_key") or ""))
+            if admin_k:
+                return admin_k
+        except Exception:
+            pass
     for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
         env_val = _extract_clean_aiza_key(os.environ.get(env_name, ""))
         if env_val:
@@ -215,37 +228,43 @@ def load_gemini_api_key() -> str:
         HOME_DIR / "live.py",
         HOME_DIR / "app.py",
     )
+    found_aq = ""
     for idx, candidate in enumerate(key_files):
         if candidate.is_file():
             raw = candidate.read_text(encoding="utf-8", errors="ignore").strip()
-            if idx >= 3:
-                # For .bashrc / legacy scripts, only accept an explicit AIza... pattern
-                m = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
-                if m:
-                    return m.group(1)
-            else:
+            # Prefer a direct Google AI Studio AIza... key if present in any file
+            m_aiza = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
+            if m_aiza:
+                return m_aiza.group(1).strip()
+            m_aq = re.search(r"(AQ\.[0-9A-Za-z_.-]{24,140})", raw)
+            if m_aq and not found_aq:
+                found_aq = m_aq.group(1).strip()
+            elif idx < 3 and not found_aq:
                 cleaned = _extract_clean_aiza_key(raw)
                 if cleaned:
-                    return cleaned
-    return ""
+                    found_aq = cleaned
+    return found_aq
 
 
 def _sanitize_male_settings(cfg: dict) -> dict:
-    """Strictly sanitize voice settings for crisp, crystal-clear Male Robot Voice (never female, never muddy)."""
+    """Strictly sanitize voice settings for calm, slower (-14%), crystal-clear pure Male Voice (+0Hz)."""
     out = {**DEFAULT_SETTINGS, **cfg}
     out["voice_si"] = enforce_male_voice_id("si", out.get("voice_si"))
     out["voice_ta"] = enforce_male_voice_id("ta", out.get("voice_ta"))
     out["voice_en"] = enforce_male_voice_id("en", out.get("voice_en"))
-    # Auto-upgrade muddy '-10Hz' / rushed '+6%' from previous default to crystal-clear '-4Hz' / '+0%'
-    raw_pitch = str(out.get("speech_pitch") or "-4Hz").strip()
-    if raw_pitch in ("-10Hz", "-3Hz") and not cfg.get("_manual_pitch"):
-        raw_pitch = "-4Hz"
-    raw_rate = str(out.get("speech_rate") or "+0%").strip()
-    if raw_rate == "+6%" and not cfg.get("_manual_rate"):
-        raw_rate = "+0%"
+    # Auto-upgrade previous fast/pitched defaults to calm, slower '-14%' and pure '+0Hz' studio Male voice
+    raw_pitch = str(out.get("speech_pitch") or "+0Hz").strip()
+    if raw_pitch in ("-10Hz", "-4Hz", "-3Hz") and not cfg.get("_manual_pitch_v3"):
+        raw_pitch = "+0Hz"
+    raw_rate = str(out.get("speech_rate") or "-14%").strip()
+    if raw_rate in ("+6%", "+0%") and not cfg.get("_manual_rate_v3"):
+        raw_rate = "-14%"
     out["speech_pitch"] = normalize_male_pitch(raw_pitch)
     out["speech_rate"] = normalize_speech_rate(raw_rate)
-    out["robot_voice_fx"] = out.get("robot_voice_fx", True) is not False
+    if "_manual_fx_v3" not in cfg:
+        out["robot_voice_fx"] = False
+    else:
+        out["robot_voice_fx"] = bool(cfg.get("robot_voice_fx", False))
     return out
 
 
@@ -279,8 +298,11 @@ def save_settings(new_data: dict) -> dict:
 
 
 def load_menu() -> list:
+    default_items = json.loads(DEFAULT_MENU_FILE.read_text(encoding="utf-8")) if DEFAULT_MENU_FILE.is_file() else []
+    default_photo_map = {str(it.get("id")): it.get("photo") for it in default_items if it.get("id") and it.get("photo")}
+
     if not MENU_FILE.is_file():
-        items = json.loads(DEFAULT_MENU_FILE.read_text(encoding="utf-8")) if DEFAULT_MENU_FILE.is_file() else []
+        items = list(default_items)
         if HOME_MENU_FILE.is_file():
             try:
                 old_items = json.loads(HOME_MENU_FILE.read_text(encoding="utf-8"))
@@ -306,10 +328,21 @@ def load_menu() -> list:
         if cached and cached[0] == mtime:
             return list(cached[1])  # type: ignore[arg-type]
         parsed = json.loads(MENU_FILE.read_text(encoding="utf-8"))
+        # Auto-upgrade any non-custom-uploaded /static/foods/ photo paths to latest unique 56/56 dish visuals
+        changed = False
+        for it in parsed:
+            iid = str(it.get("id") or "")
+            cur_p = str(it.get("photo") or "")
+            if iid in default_photo_map and not cur_p.startswith("/static/uploads/") and cur_p != default_photo_map[iid]:
+                it["photo"] = default_photo_map[iid]
+                changed = True
+        if changed:
+            save_menu(parsed)
+            return list(parsed)
         _RAM_JSON_CACHE["menu"] = (mtime, parsed)
         return list(parsed)
     except Exception:
-        return []
+        return list(default_items)
 
 
 def save_menu(items: list) -> None:
@@ -1032,26 +1065,64 @@ VISUAL_QUERY_RE = re.compile(
 
 
 def _get_persistent_genai_client(api_key: str):
-    """Reuse a single persistent HTTP/2 + TLS Gemini client across all voice turns (saves 300-600ms SSL handshake)."""
+    """Reuse a single persistent Gemini client; auto-selects vertexai=True for AQ.* Vertex Express keys."""
     if genai is None or not api_key:
         return None
-    if _GENAI_CLIENT_CACHE.get("client") is not None and _GENAI_CLIENT_CACHE.get("key") == api_key:
+    is_vertex_aq = api_key.startswith("AQ.")
+    cache_id = f"{'vertex' if is_vertex_aq else 'aistudio'}:{api_key}"
+    if _GENAI_CLIENT_CACHE.get("client") is not None and _GENAI_CLIENT_CACHE.get("key") == cache_id:
         return _GENAI_CLIENT_CACHE["client"]
-    client = genai.Client(api_key=api_key)
-    _GENAI_CLIENT_CACHE["key"] = api_key
+    client = genai.Client(vertexai=True, api_key=api_key) if is_vertex_aq else genai.Client(api_key=api_key)
+    _GENAI_CLIENT_CACHE["key"] = cache_id
     _GENAI_CLIENT_CACHE["client"] = client
     return client
 
 
+_QTY_WORDS = {
+    "එකක්": 1, "එකයි": 1, "එක": 1, "one": 1, "ഒന്ന്": 1, "ஒன்று": 1, "ஒரு": 1,
+    "දෙකක්": 2, "දෙකයි": 2, "දෙක": 2, "two": 2, "இரண்டு": 2, "ரெண்டு": 2,
+    "තුනක්": 3, "තුනයි": 3, "තුන": 3, "three": 3, "மூன்று": 3,
+    "හතරක්": 4, "හතරයි": 4, "හතර": 4, "four": 4, "நான்கு": 4,
+    "පහක්": 5, "පහයි": 5, "පහ": 5, "five": 5, "ஐந்து": 5,
+    "හයක්": 6, "six": 6, "හතක්": 7, "seven": 7, "අටක්": 8, "eight": 8,
+}
+
+
+def _parse_spoken_qty(low_text: str) -> int:
+    best_pos = 10**9
+    best_len = 0
+    best_val = 1
+    for m_num in re.finditer(r"(?:^|\s)([1-9]|1[0-9])(?:\s|ක්|යි|$)", low_text):
+        pos = m_num.start(1)
+        ln = len(m_num.group(1))
+        if pos < best_pos or (pos == best_pos and ln > best_len):
+            best_pos, best_len, best_val = pos, ln, int(m_num.group(1))
+    for word, val in _QTY_WORDS.items():
+        idx = low_text.find(word)
+        if idx != -1:
+            ln = len(word)
+            if idx < best_pos or (idx == best_pos and ln > best_len):
+                best_pos, best_len, best_val = idx, ln, val
+    return best_val
+
+
 def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
     """
-    Zero-latency (<2ms) local fast-path router for high-frequency movement, menu, and order commands
-    in Sinhala, Tamil, and English — executes immediately without waiting for cloud round-trip!
+    Zero-latency (<2ms) local fast-path router for movement, menu, categories, greetings, and 56-item voice ordering
+    in Sinhala, Tamil, and English — executes immediately even without cloud round-trip!
     """
     raw = (text_prompt or "").strip()
-    if not raw or len(raw) > 75:
+    if not raw or len(raw) > 110:
         return None
-    low = raw.lower().strip("!.? ")
+    if raw == "[PROACTIVE_CUSTOMER_ARRIVED]":
+        return {
+            "ignore": False,
+            "transcript": "",
+            "lang": "si",
+            "reply": "ආයුබෝවන්! සිරිදේවි හෝටලයට සාදරයෙන් පිළිගන්නවා. මෙනුපත බලන්න මෙනු එක කියන්න.",
+            "emotion": "excited",
+        }
+    low = raw.lower().strip("!.?, ")
     lang = detect_script_language(raw)
 
     # 1. Emergency Stop (<1ms)
@@ -1061,22 +1132,43 @@ def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
         return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "alert", "emergency_stop": True}
 
     # 2. Close Menu / Back to Face
-    if re.match(r"^(මෙනු\s*එක\s*වහන්න|මූණ\s*පෙන්නන්න|close\s*menu|hide\s*menu|மெனுவை\s*மூடு|மெனு\s*மூடு)$", low):
+    if re.search(r"(මෙනු\s*එක\s*වහ|මෙනුපත\s*වහ|මූණ\s*පෙන්න|මුහුණට\s*යන්න|close\s*menu|hide\s*menu|back\s*to\s*face|மெனுவை\s*மூடு|மெனு\s*மூடு)", low):
         reply = {"si": "හරි, මෙනුපත වැහුවා.", "ta": "சரி, மெனுவை மூடிவிட்டேன்.", "en": "Closed the menu."}[lang]
         return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "happy", "ui_actions": ["close_menu"]}
 
-    # 3. Open Fullscreen Menu
-    if re.match(r"^(මෙනු|මෙනු\s*එක|මෙනුපත|මෙනු\s*එක\s*පෙන්නන්න|කෑම\s*මෙනු\s*එක|menu|show\s*menu|open\s*menu|மெனு|மெனு\s*காட்டு|மெனு\s*காட்டுங்கள்)$", low):
+    # 3. Category Filter + Open Fullscreen Menu
+    cat_triggers = [
+        ("Kottu", r"(කොත්තු\s*පෙන්න|කොත්තු\s*වර්ග|show\s*kottu|கொத்து\s*காட்டு)", "කොත්තු වර්ග"),
+        ("Fried Rice", r"(ෆ්‍රයිඩ්\s*රයිස්\s*පෙන්න|ෆ්‍රයිඩ්\s*රයිස්\s*වර්ග|show\s*fried\s*rice)", "ෆ්‍රයිඩ් රයිස්"),
+        ("Rice & Curry", r"(බත්\s*වර්ග|බත්\s*පෙන්න|rice\s*and\s*curry|show\s*rice)", "බත් සහ කරි"),
+        ("Short Eats", r"(කෙටි\s*කෑම|ෂෝට්\s*ඊට්ස්|short\s*eats)", "කෙටි කෑම"),
+        ("Drinks", r"(බීම\s*වර්ග|බීම\s*පෙන්න|බොන්න\s*මොනවද|drinks|beverages|பானங்கள்)", "බීම වර්ග"),
+        ("Noodles", r"(නූඩ්ල්ස්\s*පෙන්න|නූඩ්ල්ස්\s*වර්ග|show\s*noodles)", "නූඩ්ල්ස්"),
+        ("Roti & Hoppers", r"(රොටි\s*වර්ග|ආප්ප\s*වර්ග|තෝසේ\s*වර්ග|hoppers)", "රොටි සහ ආප්ප"),
+        ("Curries", r"(ව්‍යංජන|කරි\s*වර්ග|හොදි\s*වර්ග|curries)", "ව්‍යංජන"),
+        ("Buns & Subs", r"(බන්\s*වර්ග|සබ්මැරීන්\s*වර්ග|buns|burgers)", "බන් සහ සබ්මැරීන්"),
+    ]
+    for cat_key, c_pat, si_lbl in cat_triggers:
+        if re.search(c_pat, low):
+            reply = {
+                "si": f"හරි, {si_lbl} මෙනුපත තිරයේ දැම්මා.",
+                "ta": f"இதோ {cat_key} உணவுகள்.",
+                "en": f"Showing {cat_key} on the menu.",
+            }[lang]
+            return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "menu_category": cat_key, "ui_actions": ["open_menu"]}
+
+    # 4. Open Fullscreen Menu (natural phrasings)
+    if re.search(r"^(මෙනු|මෙනූ|මෙනු\s*එක.*|මෙනුපත.*|කෑම\s*මෙනු.*|කෑම\s*ලැයිස්තුව.*|මොනවද\s*කන්න\s*තියෙන්නේ|කන්න\s*මොනවද\s*තියෙන්නේ|menu|show.*menu|open.*menu|what.*on.*menu|மெனு|மெனு\s*காட்டு.*)$", low):
         reply = {
-            "si": "හරි! මෙනුපත පූර්ණ තිරයේ දැම්මා. කැමති කෑමක් කියන්න.",
+            "si": "හරි! සිරිදේවි හෝටලයේ ආහාර මෙනුපත දැම්මා. කැමති කෑමක් කියන්න.",
             "ta": "இதோ முழுத் திரை மெனு! விரும்பிய உணவைச் சொல்லுங்கள்.",
             "en": "Here is the fullscreen menu! Tell me what you would like.",
         }[lang]
-        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "ui_actions": ["open_menu"]}
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "menu_category": "All", "ui_actions": ["open_menu"]}
 
-    # 4. Direct Table / Kitchen / Bar Dispatch
-    m_tbl = re.match(
-        r"^(?:go\s*to\s*table\s*([1-8])|table\s*([1-8])\s*(?:එකට\s*යන්න|ට\s*යන්න|යන්න)|මේස\s*(?:අංක\s*)?([1-8])\s*(?:ට\s*යන්න|වෙත\s*යන්න|යන්න)|மேசை\s*([1-8])\s*(?:க்கு\s*போ|போ))$",
+    # 5. Direct Table / Kitchen / Bar Dispatch
+    m_tbl = re.search(
+        r"(?:go\s*to\s*table\s*([1-8])|table\s*([1-8])\s*(?:එකට\s*යන්න|ට\s*යන්න|යන්න)|මේස\s*(?:අංක\s*)?([1-8])\s*(?:ට\s*යන්න|වෙත\s*යන්න|යන්න)|மேசை\s*([1-8])\s*(?:க்கு\s*போ|போ))",
         low,
     )
     if m_tbl:
@@ -1089,14 +1181,17 @@ def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
         }[lang]
         return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "curious", "goto_station": st}
 
-    if re.match(r"^(කුස්සියට\s*යන්න|ආපහු\s*කුස්සියට\s*යන්න|go\s*to\s*kitchen|return\s*to\s*kitchen|சமையலறைக்கு\s*போ)$", low):
+    if re.search(r"(කුස්සියට\s*යන්න|ආපහු\s*කුස්සියට|go\s*to\s*kitchen|return\s*to\s*kitchen|சமையலறைக்கு\s*போ)", low):
         reply = {"si": "හරි, මම දැන් කුස්සිය වෙත යනවා.", "ta": "சரி, சமையலறைக்குச் செல்கிறேன்.", "en": "Returning to the kitchen now."}[lang]
         return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "curious", "goto_station": "Kitchen"}
 
-    # 5. Instant Directional Moves & Dance
+    if re.search(r"(බාර්\s*එකට\s*යන්න|go\s*to\s*bar)", low):
+        return {"ignore": False, "transcript": raw, "lang": "si", "reply": "හරි, මම දැන් බාර් එක වෙත යනවා.", "emotion": "curious", "goto_station": "Bar"}
+
+    # 6. Instant Directional Moves & Dance
     dir_map = [
-        (r"^(ඉස්සරහට|ඉස්සරහට\s*යන්න|ඉදිරියට\s*යන්න|ලඟට\s*එන්න|go\s*forward|move\s*forward|forward|முன்னால்\s*போ)$", "forward", 1.8, "ඉදිරියට යනවා.", "முன்னால் செல்கிறேன்.", "Moving forward."),
-        (r"^(පස්සට|පස්සට\s*යන්න|පසුපසට\s*යන්න|go\s*back|move\s*back|backward|பின்னால்\s*போ)$", "backward", 1.8, "පසුපසට යනවා.", "பின்னால் செல்கிறேன்.", "Moving backward."),
+        (r"^(ඉස්සරහට|ඉස්සරහට\s*යන්න|ඉදිරියට|ඉදිරියට\s*යන්න|ලඟට\s*එන්න|ළඟට\s*එන්න|go\s*forward|move\s*forward|forward|முன்னால்\s*போ)$", "forward", 1.8, "ඉදිරියට යනවා.", "முன்னால் செல்கிறேன்.", "Moving forward."),
+        (r"^(පස්සට|පස්සට\s*යන්න|පසුපසට|පසුපසට\s*යන්න|go\s*back|move\s*back|backward|பின்னால்\s*போ)$", "backward", 1.8, "පසුපසට යනවා.", "பின்னால் செல்கிறேன்.", "Moving backward."),
         (r"^(වමට|වමට\s*හැරෙන්න|turn\s*left|left|இடது\s*பக்கம்\s*திரும்பு)$", "left", 0.85, "වමට හැරෙනවා.", "இடது பக்கம் திரும்புகிறேன்.", "Turning left."),
         (r"^(දකුණට|දකුණට\s*හැරෙන්න|turn\s*right|right|வலது\s*பக்கம்\s*திரும்பு)$", "right", 0.85, "දකුණට හැරෙනවා.", "வலது பக்கம் திரும்புகிறேன்.", "Turning right."),
     ]
@@ -1112,7 +1207,7 @@ def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
                 "motor_sequence": [{"cmd": cmd, "duration": dur}, {"cmd": "stop", "duration": 0.1}],
             }
 
-    if re.match(r"^(නටන්න|ඩාන්ස්\s*එකක්\s*දාන්න|dance|நடனமாடு)$", low):
+    if re.search(r"^(නටන්න|ඩාන්ස්.*|dance|நடனமாடு)$", low):
         reply = {"si": "ඔන්න එහෙනම් රොබෝ සිරිගේ ඩාන්ස් එක!", "ta": "இதோ ரோபோ சிரியின் நடனம்!", "en": "Here comes Robot Siri's dance!"}[lang]
         return {
             "ignore": False,
@@ -1128,10 +1223,109 @@ def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
             ],
         }
 
-    # 6. Instant Confirm Order
-    if cart and re.match(r"^(ඕඩර්\s*එක\s*දාන්න|හරි\s*ඕඩර්\s*එක\s*දාන්න|ඇණවුම\s*තහවුරු\s*කරන්න|confirm\s*order|place\s*order|ஆர்டர்\s*போடு|ஆர்டர்\s*போடுங்கள்)$", low):
+    # 7. Instant Confirm / Clear / Bill Check
+    if re.search(r"(ඕඩර්\s*එක\s*දාන්න|ඇණවුම\s*දාන්න|කුස්සියට\s*යවන්න|ඇණවුම\s*තහවුරු|confirm\s*order|place\s*order|ஆர்டர்\s*போடு)", low):
+        if not cart:
+            return {"ignore": False, "transcript": raw, "lang": "si", "reply": "ඔබ තවම කෑම තෝරාගෙන නැහැ. කැමති කෑම නම කියන්න.", "emotion": "curious", "ui_actions": ["open_menu"]}
         reply = {"si": "හරි, ඔබේ ඇණවුම දැන්ම කුස්සියට යවනවා!", "ta": "சரி, உங்கள் ஆர்டரை சமையலறைக்கு அனுப்புகிறேன்!", "en": "Sending your order to the kitchen right now!"}[lang]
         return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited", "confirm_order": True}
+
+    if re.search(r"(බිල\s*කීයද|මුළු\s*ගාණ|ගාන\s*කීයද|total\s*bill|how\s*much\s*is\s*the\s*bill)", low):
+        tot = sum(int(c.get("price", 0)) * int(c.get("qty", 1)) for c in (cart or []))
+        return {"ignore": False, "transcript": raw, "lang": "si", "reply": f"ඔබේ දැනට මුළු බිල්පත රුපියල් {tot} යි.", "emotion": "happy"}
+
+    # 8. Local 56-Item Menu Matching (multi-dish orders, per-dish quantities, removals & price checks!)
+    menu_items = load_menu()
+    variant_pairs = []
+    for item in menu_items:
+        if not item.get("available", True):
+            continue
+        for key_field in ("name_si", "name", "name_ta"):
+            nm = (item.get(key_field) or "").strip().lower()
+            if nm and len(nm) >= 2:
+                variant_pairs.append((nm, item))
+    # Sort strictly by actual phrase length descending so "කිරි තේ" ALWAYS matches before "තේ"!
+    variant_pairs.sort(key=lambda pair: len(pair[0]), reverse=True)
+
+    # 8a. Instant Dish Price Check ("චිකන් කොත්තු කීයද?", "how much is chicken fried rice?")
+    if re.search(r"(කීයද|මිල|ගාන|ගාණ|price|how\s*much|விலை)", low):
+        for nm, item in variant_pairs:
+            pat = rf"(?<![a-zA-Z\u0D80-\u0DFF\u0B80-\u0BFF]){re.escape(nm)}(?![a-zA-Z])"
+            if re.search(pat, low):
+                p = item.get("price", 0)
+                reply = {
+                    "si": f"{item.get('name_si')} එකක මිල රුපියල් {p} යි. ඇණවුමට එක් කරන්නද?",
+                    "ta": f"{item.get('name_ta') or item.get('name')} விலை ரூ. {p}.",
+                    "en": f"{item.get('name')} is Rs. {p}. Would you like to order one?",
+                }[lang]
+                return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "happy"}
+        return None
+
+    # 8b. Multi-dish local ordering & item removal
+    working = low
+    matched_entries = []
+    seen_item_ids = set()
+    is_remove = bool(re.search(r"(එපා|අයින්|ඉවත්|remove|cancel|நீக்கு)", low))
+
+    for nm, item in variant_pairs:
+        if item["id"] in seen_item_ids:
+            continue
+        pat = rf"(?<![a-zA-Z\u0D80-\u0DFF\u0B80-\u0BFF]){re.escape(nm)}(?![a-zA-Z])"
+        m_hit = re.search(pat, working)
+        if m_hit:
+            s_idx, e_idx = m_hit.span()
+            after_ctx = working[e_idx : min(len(working), e_idx + 18)]
+            before_ctx = working[max(0, s_idx - 16) : s_idx]
+            qty = _parse_spoken_qty(after_ctx)
+            if qty == 1 and not re.search(r"(\b1\b|එක|එකක්|එකයි|\bone\b|ஒன்று|ஒரு)", after_ctx):
+                q_before = _parse_spoken_qty(before_ctx)
+                if q_before > 1:
+                    qty = q_before
+            matched_entries.append((item, qty, s_idx))
+            seen_item_ids.add(item["id"])
+            working = working[:s_idx] + (" " * (e_idx - s_idx)) + working[e_idx:]
+
+    if matched_entries:
+        matched_entries.sort(key=lambda t: t[2])
+        if is_remove:
+            rem_ids = [it["id"] for it, _, _ in matched_entries]
+            rem_names = ", ".join((it.get("name_si") or it.get("name")) for it, _, _ in matched_entries)
+            return {
+                "ignore": False,
+                "transcript": raw,
+                "lang": lang,
+                "reply": f"හරි, {rem_names} ඇණවුමෙන් ඉවත් කළා.",
+                "emotion": "happy",
+                "cart_remove": rem_ids,
+            }
+
+        cart_add = [{"id": it["id"], "qty": q} for it, q, _ in matched_entries]
+        if lang == "si":
+            summary = " සහ ".join(f"{it.get('name_si')} {q}ක්" for it, q, _ in matched_entries)
+            reply = f"හරි, {summary} ඔබේ ඇණවුමට එක් කළා. තව මොනවාද අවශ්‍ය?"
+        elif lang == "ta":
+            summary = ", ".join(f"{it.get('name_ta') or it.get('name')} ({q})" for it, q, _ in matched_entries)
+            reply = f"சரி, {summary} சேர்க்கப்பட்டது."
+        else:
+            summary = " and ".join(f"{q} {it.get('name')}" for it, q, _ in matched_entries)
+            reply = f"Added {summary} to your order. Anything else?"
+        return {
+            "ignore": False,
+            "transcript": raw,
+            "lang": lang,
+            "reply": reply,
+            "emotion": "excited",
+            "cart_add": cart_add,
+        }
+
+    # 9. Friendly Instant Greetings
+    if re.match(r"^(ආයුබෝවන්|හෙලෝ|හෙලෝ\s*සිරි|රොබෝ\s*සිරි|කොහොමද|hello|hi|hi\s*siri|hello\s*siri|வணக்கம்)$", low):
+        reply = {
+            "si": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. ඔබට කන්න හෝ බොන්න මොනවාද ගෙනත් දෙන්න ඕනේ?",
+            "ta": "வணக்கம்! நான் சிறிதேவி ஹோட்டலின் ரோபோ சிரி. உங்களுக்கு என்ன உணவு வேண்டும்?",
+            "en": "Hello! I am Robot Siri at Siridevi Hotel. What would you like to eat or drink today?",
+        }[lang]
+        return {"ignore": False, "transcript": raw, "lang": lang, "reply": reply, "emotion": "excited"}
 
     return None
 
@@ -1217,12 +1411,26 @@ def query_gemini_full_voice(
 
     if not api_key or genai is None:
         lang = detect_script_language(text_prompt) if text_prompt else "si"
-        msg = {
-            "si": "කරුණාකර Raspberry Pi එකේ Gemini API Key එක පරීක්ෂා කරන්න.",
-            "ta": "தயவுசெய்து Gemini API திறவுகோலை சரிபார்க்கவும்.",
-            "en": "Please verify the Gemini API key on the Raspberry Pi.",
-        }[lang]
-        return {"ignore": False, "transcript": text_prompt or "(Voice)", "lang": lang, "reply": msg, "emotion": "alert"}
+        if text_prompt:
+            msg = {
+                "si": "මෙනුපත බලන්න 'මෙනු එක' කියන්න, නැත්නම් කැමති කෑම නම කෙලින්ම කියන්න.",
+                "ta": "மெனுவைப் பார்க்க 'மெனு' என்று சொல்லுங்கள் அல்லது உணவு பெயரைச் சொல்லுங்கள்.",
+                "en": "Say 'menu' to open the menu, or say any dish name to order.",
+            }[lang]
+        else:
+            msg = {
+                "si": "හඬ හඳුනාගැනීම සක්‍රීය කළා. දැන් කෙලින්ම කතා කරන්න.",
+                "ta": "குரல் அறிதல் இயக்கப்பட்டது. இப்போது பேசுங்கள்.",
+                "en": "Voice recognition ready. Please speak your command.",
+            }[lang]
+        return {
+            "ignore": False,
+            "transcript": text_prompt or "",
+            "lang": lang,
+            "reply": msg,
+            "emotion": "happy",
+            "use_browser_stt": True,
+        }
 
     if audio_bytes:
         if len(audio_bytes) < 400:
@@ -1297,27 +1505,39 @@ def query_gemini_full_voice(
             return parsed
         except Exception as exc:
             last_err = exc
+            err_up = str(exc).upper()
             print(f"[Robot Siri Gemini Warning] {model_name}: {exc}", flush=True)
+            # Fail fast without 3x model retry delay if the API key itself is rejected
+            if any(k in err_up for k in ("API_KEY_INVALID", "API KEY NOT VALID", "UNAUTHENTICATED")):
+                break
             continue
 
     err_txt = str(last_err or "")
     ROBOT_STATE["last_ai_error"] = err_txt[:240]
-    if any(k in err_txt.upper() for k in ("API_KEY_INVALID", "API KEY NOT VALID", "PERMISSION_DENIED")):
+    lang = detect_script_language(text_prompt) if text_prompt else "si"
+    if text_prompt:
+        msg = {
+            "si": "මෙනුපත බලන්න 'මෙනු එක' කියන්න, නැත්නම් කැමති කෑම නම කියන්න.",
+            "ta": "மெனுவைப் பார்க்க 'மெனு' என்று சொல்லுங்கள் அல்லது உணவு பெயரைச் சொல்லுங்கள்.",
+            "en": "Say 'menu' to open the menu, or name any dish to order.",
+        }[lang]
         return {
             "ignore": False,
-            "transcript": text_prompt or "(Voice)",
-            "lang": "si",
-            "reply": "කරුණාකර Raspberry Pi එකේ Gemini API යතුර පරීක්ෂා කරන්න.",
-            "emotion": "alert",
+            "transcript": text_prompt,
+            "lang": lang,
+            "reply": msg,
+            "emotion": "curious",
+            "use_browser_stt": True,
             "error": err_txt,
         }
 
     return {
         "ignore": False,
-        "transcript": text_prompt or "",
+        "transcript": "",
         "lang": "si",
-        "reply": "සමාවෙන්න, පොඩ්ඩක් ළඟට ඇවිත් නැවත කියන්න.",
+        "reply": "ස්වයංක්‍රීය කටහඬ හඳුනාගැනීම සක්‍රීය කළා. දැන් නැවත කියන්න.",
         "emotion": "curious",
+        "use_browser_stt": True,
         "error": err_txt,
     }
 
@@ -1691,7 +1911,7 @@ def api_live_interact():
     table_name = ROBOT_STATE.get("active_table", "Table 1")
     surface = "customer_head"
 
-    if request.content_type and "multipart/form-data" in request.content_type:
+    if (request.content_type and ("multipart/form-data" in request.content_type or "application/x-www-form-urlencoded" in request.content_type)) or request.form or request.files:
         if "audio" in request.files:
             af = request.files["audio"]
             audio_bytes = af.read()
@@ -1830,7 +2050,8 @@ def api_live_interact():
         "audio_b64": audio_b64,
         "audio_mime": audio_mime,
         "voice_engine": engine_used,
-        "robot_voice_fx": cur_settings.get("robot_voice_fx", True) is not False,
+        "robot_voice_fx": bool(cur_settings.get("robot_voice_fx", False)),
+        "use_browser_stt": bool(ai_result.get("use_browser_stt")),
     })
 
 
@@ -1868,10 +2089,58 @@ def api_announce():
 
 @app.route("/api/voice/status", methods=["GET"])
 def api_voice_status():
-    """Return live Male Robot Voice Engine diagnostics so Admin can verify 100% Male TTS readiness."""
-    diag = get_voice_engine_diagnostics(load_settings(), has_gemini_key=bool(load_gemini_api_key()))
+    """Return live Male Robot Voice Engine & Gemini AI key diagnostics."""
+    key = load_gemini_api_key()
+    diag = get_voice_engine_diagnostics(load_settings(), has_gemini_key=bool(key))
     diag["last_voice_engine"] = ROBOT_STATE.get("last_voice_engine", "ready")
+    diag["gemini_key_prefix"] = (key[:8] + "...") if key else ""
+    diag["gemini_mode"] = (
+        "Vertex AI Express (AQ.)"
+        if key.startswith("AQ.")
+        else ("Google AI Studio (AIza)" if key else "Not Configured")
+    )
+    diag["last_ai_error"] = ROBOT_STATE.get("last_ai_error", "")
     return jsonify({"ok": True, "voice": diag})
+
+
+@app.route("/api/ai/test", methods=["POST"])
+def api_ai_test():
+    """Live test of Gemini AI key (supports both AIza... Google AI Studio and AQ.... Vertex AI keys)."""
+    body = request.get_json(silent=True) or {}
+    candidate_key = (body.get("api_key") or "").strip()
+    if candidate_key:
+        save_settings({"gemini_api_key": candidate_key})
+    key = load_gemini_api_key()
+    if not key or genai is None:
+        return jsonify({
+            "ok": False,
+            "key_mode": "Not Configured",
+            "error": "Gemini API යතුරක් හමු නොවීය (AIza... හෝ AQ.... යතුරක් ඇතුළත් කරන්න).",
+        })
+    key_mode = "Vertex AI Express (AQ.)" if key.startswith("AQ.") else "Google AI Studio (AIza)"
+    try:
+        client = _get_persistent_genai_client(key)
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents="සිංහලෙන් එක් කෙටි වාක්‍යයකින් 'ආයුබෝවන්, මම රොබෝ සිරි!' කියන්න.",
+        )
+        reply_txt = (resp.text or "").strip()
+        ROBOT_STATE["last_ai_error"] = ""
+        return jsonify({
+            "ok": True,
+            "key_mode": key_mode,
+            "key_prefix": key[:8] + "...",
+            "reply": reply_txt,
+        })
+    except Exception as exc:
+        err_str = str(exc)[:260]
+        ROBOT_STATE["last_ai_error"] = err_str
+        return jsonify({
+            "ok": False,
+            "key_mode": key_mode,
+            "key_prefix": key[:8] + "...",
+            "error": err_str,
+        })
 
 
 @app.route("/api/voice/test", methods=["POST"])
@@ -1882,9 +2151,9 @@ def api_voice_test():
     if lang not in ("si", "ta", "en"):
         lang = "si"
     samples = {
-        "si": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. මගේ පිරිමි රොබෝ කටහඬ දැන් සාර්ථකව ක්‍රියාත්මකයි.",
-        "ta": "வணக்கம்! நான் சிறிதேவி ஹோட்டலின் ரோபோ சிரி. எனது ஆண் ரோபோ குரல் இப்போது தயாராக உள்ளது.",
-        "en": "Hello! I am Robot Siri at Siridevi Hotel. My male robot voice is active and ready to serve you.",
+        "si": "ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. මගේ පැහැදිලි පිරිමි හඬ දැන් සෙමින් සහ ඉතා පැහැදිලිව ඇසෙනවා.",
+        "ta": "வணக்கம்! நான் சிறிதேவி ஹோட்டலின் ரோபோ சிரி. எனது தெளிவான ஆண் குரல் இப்போது தயாராக உள்ளது.",
+        "en": "Hello! I am Robot Siri at Siridevi Hotel. My clear male voice is active and ready to serve you.",
     }
     text = (body.get("text") or samples[lang]).strip()
     audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(text, lang=lang)
@@ -1910,7 +2179,7 @@ def api_voice_test():
         "audio_b64": audio_b64,
         "audio_mime": audio_mime,
         "voice_engine": engine_used,
-        "robot_voice_fx": load_settings().get("robot_voice_fx", True) is not False,
+        "robot_voice_fx": bool(load_settings().get("robot_voice_fx", False)),
     })
 
 

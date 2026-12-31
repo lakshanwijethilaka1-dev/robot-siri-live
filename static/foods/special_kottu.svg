@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <radialGradient id="bg_special_kottu" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#b91c1c"/>
+      <stop offset="100%" stop-color="#450a0a"/>
+    </radialGradient>
+    <radialGradient id="plate_special_kottu" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="80%" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#fca5a5" stop-opacity="0.5"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg_special_kottu)"/>
+  <circle cx="200" cy="128" r="88" fill="url(#plate_special_kottu)" stroke="#fca5a5" stroke-opacity="0.55" stroke-width="3"/>
+  <circle cx="200" cy="128" r="70" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="200" y="148" font-size="68" text-anchor="middle">🍛</text>
+  <rect x="16" y="226" width="368" height="58" rx="12" fill="#060c18" fill-opacity="0.78" stroke="#fca5a5" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="200" y="251" font-family="Noto Sans Sinhala, sans-serif" font-size="20" font-weight="800" fill="#ffffff" text-anchor="middle">ස්පෙෂල් කොත්තු</text>
+  <text x="200" y="272" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#fca5a5" text-anchor="middle">Siridevi Chef Special Kottu</text>
+</svg>

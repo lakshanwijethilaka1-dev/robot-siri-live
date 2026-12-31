@@ -1,9 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
-      <defs><radialGradient id="bg" cx="50%" cy="50%" r="70%"><stop offset="0%" stop-color="#312318"/><stop offset="100%" stop-color="#0b111d"/></radialGradient></defs>
-      <rect width="320" height="240" fill="url(#bg)"/>
-      <ellipse cx="160" cy="188" rx="70" ry="16" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.35"/>
-      <path d="M115 86 L205 86 L192 182 Q160 192 128 182 Z" fill="#c68b59" stroke="#fef3c7" stroke-opacity="0.65" stroke-width="3"/>
-      <ellipse cx="160" cy="86" rx="45" ry="12" fill="#fffbeb"/>
-      <circle cx="145" cy="85" r="5" fill="#fef3c7"/><circle cx="162" cy="88" r="6" fill="#fff"/><circle cx="176" cy="84" r="4" fill="#fef3c7"/>
-      <path d="M202 104 C230 104 228 156 195 159" fill="none" stroke="#fef3c7" stroke-width="6" stroke-linecap="round"/>
-    </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+  <defs>
+    <radialGradient id="bg_kiri_tea" cx="50%" cy="42%" r="72%">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#3b1d06"/>
+    </radialGradient>
+    <radialGradient id="plate_kiri_tea" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="80%" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#fde68a" stop-opacity="0.5"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg_kiri_tea)"/>
+  <circle cx="200" cy="128" r="88" fill="url(#plate_kiri_tea)" stroke="#fde68a" stroke-opacity="0.55" stroke-width="3"/>
+  <circle cx="200" cy="128" r="70" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="200" y="148" font-size="68" text-anchor="middle">🧋</text>
+  <rect x="16" y="226" width="368" height="58" rx="12" fill="#060c18" fill-opacity="0.78" stroke="#fde68a" stroke-opacity="0.5" stroke-width="1.5"/>
+  <text x="200" y="251" font-family="Noto Sans Sinhala, sans-serif" font-size="20" font-weight="800" fill="#ffffff" text-anchor="middle">කිරි තේ</text>
+  <text x="200" y="272" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#fde68a" text-anchor="middle">Creamy Sri Lankan Milk Tea</text>
+</svg>

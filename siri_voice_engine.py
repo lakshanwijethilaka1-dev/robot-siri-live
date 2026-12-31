@@ -78,22 +78,23 @@ def enforce_male_voice_id(lang: str, configured_voice: str | None) -> str:
 
 
 def normalize_male_pitch(pitch_str: str | None) -> str:
-    """Ensure pitch stays in a clear, natural masculine register (<= 0Hz, default -4Hz for crisp intelligibility)."""
-    raw = (pitch_str or "-4Hz").strip()
+    """Ensure pitch stays in a pure, crystal-clear masculine register (<= 0Hz, default +0Hz pure studio Sameera/Kumar/Christopher)."""
+    raw = (pitch_str or "+0Hz").strip()
     m = re.match(r"^([+-]?\d+)\s*Hz$", raw, re.IGNORECASE)
     if not m:
-        return "-4Hz"
+        return "+0Hz"
     hz = int(m.group(1))
-    # Clamp between -12Hz and 0Hz: never feminine (+Hz) and never overly muddy (-15..-22Hz)
+    # Clamp between -12Hz and 0Hz: never feminine (+Hz) and default +0Hz avoids WSOLA pitch-shift artifacts
     hz = max(-12, min(0, hz))
     return f"{hz:+d}Hz" if hz != 0 else "+0Hz"
 
 
 def normalize_speech_rate(rate_str: str | None) -> str:
-    raw = (rate_str or "+0%").strip()
+    """Default to -14% calm, slower, crystal-clear pronunciation so every Sinhala syllable is distinct."""
+    raw = (rate_str or "-14%").strip()
     if re.match(r"^[+-]\d+%$", raw):
         return raw
-    return "+0%"
+    return "-14%"
 
 
 def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 24000, channels: int = 1) -> bytes:
