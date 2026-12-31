@@ -184,28 +184,33 @@
 
     const PHASE_SI = {
       STANDBY: 'සූදානම්',
+      CUSTOMER_TALKING: 'පාරිභෝගිකයා සමඟ',
       DELIVERING: 'මේසයට යමින්',
       AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
       RETURNING_KITCHEN: 'කුස්සියට එමින්',
+      OBSTACLE_PAUSED: 'බාධකයක් ඉදිරියේ',
       PATROLLING: 'මුර සංචාරයේ',
       MANUAL_HOLD: 'අතින් පාලනය'
     };
 
+    let _kdsBellCtx = null;
+
     function playKitchenBell() {
       if (!SOUND_ON) return;
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!_kdsBellCtx) _kdsBellCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (_kdsBellCtx.state === 'suspended') _kdsBellCtx.resume().catch(() => {});
         [880, 1174].forEach((freq, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
+          const osc = _kdsBellCtx.createOscillator();
+          const gain = _kdsBellCtx.createGain();
           osc.type = 'sine';
           osc.frequency.value = freq;
-          gain.gain.setValueAtTime(0.22, ctx.currentTime + idx * 0.16);
-          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.45);
+          gain.gain.setValueAtTime(0.22, _kdsBellCtx.currentTime + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, _kdsBellCtx.currentTime + idx * 0.16 + 0.45);
           osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(ctx.currentTime + idx * 0.16);
-          osc.stop(ctx.currentTime + idx * 0.16 + 0.46);
+          gain.connect(_kdsBellCtx.destination);
+          osc.start(_kdsBellCtx.currentTime + idx * 0.16);
+          osc.stop(_kdsBellCtx.currentTime + idx * 0.16 + 0.46);
         });
       } catch (e) {}
     }
@@ -362,7 +367,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status, dispatch_robot: dispatchRobot })
       });
-      pollOrders();
+      pollOrders(true);
     }
 
     async function callRobotToKitchen() {
@@ -371,10 +376,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ station: 'Kitchen', announce: true })
       });
-      pollOrders();
+      pollOrders(true);
     }
 
-    pollOrders();
+    pollOrders(true);
     setInterval(pollOrders, 2200);
   </script>
   <script src="/static/voice_helper.js"></script>
@@ -382,7 +387,7 @@
     initSurfaceVoiceControl({
       buttonId: 'kitchenVoiceBtn',
       surfaceName: 'kitchen',
-      onActionDone: () => pollOrders()
+      onActionDone: () => pollOrders(true)
     });
   </script>
 </body>

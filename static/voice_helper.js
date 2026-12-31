@@ -1,5 +1,5 @@
 /**
- * Hands-Free Gemini Voice Control Helper for Kitchen KDS & Admin Suite
+ * Hands-Free Gemini Voice Control Helper for Kitchen KDS & Admin Suite (100% Sinhala UI)
  * Supports Sinhala, Tamil, and English voice commands via /api/live/interact
  */
 window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone }) {
@@ -37,7 +37,7 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
       startLoop();
       return true;
     } catch (err) {
-      alert('Voice requires HTTPS url (https://<Pi-IP>:5443/' + (surfaceName === 'kitchen' ? 'kitchen' : 'admin') + ')');
+      alert('කටහඬ විධාන සඳහා HTTPS ලිපිනය භාවිතා කරන්න: https://<Pi-IP>:5443/' + (surfaceName === 'kitchen' ? 'kitchen' : 'admin'));
       return false;
     }
   }
@@ -50,11 +50,11 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
     recorder.onstop = async () => {
       recording = false;
       if (!chunks.length || Date.now() - startTs < 380) {
-        setLabel(handsFree ? '🎙️ Gemini Voice: LISTENING' : '🎤 Voice Command', handsFree);
+        setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
         return;
       }
       busy = true;
-      setLabel('🧠 Gemini Thinking...', true);
+      setLabel('🧠 Gemini සිතමින්...', true);
       const fd = new FormData();
       fd.append('audio', new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'cmd.webm');
       fd.append('surface', surfaceName);
@@ -79,24 +79,24 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
           }
           audio.onended = () => {
             busy = false;
-            setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
+            setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
           };
           audio.onerror = audio.onended;
           await audio.play().catch(audio.onended);
         } else {
           busy = false;
-          setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
+          setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
         }
       } catch (e) {
         busy = false;
-        setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬ විධාන', handsFree);
+        setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
       }
     };
     startTs = Date.now();
     lastLoud = Date.now();
     recording = true;
     recorder.start();
-    setLabel('🔴 Speaking...', true);
+    setLabel('🔴 කතා කරන්න...', true);
   }
 
   function stopRec() {
@@ -126,6 +126,6 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
     if (!ok) return;
     handsFree = !handsFree;
     if (!handsFree && recording) stopRec();
-    setLabel(handsFree ? '🎙️ Gemini Voice: LISTENING' : '🎤 Voice Command', handsFree);
+    setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
   });
 };

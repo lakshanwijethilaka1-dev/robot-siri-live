@@ -64,6 +64,8 @@ HTTPClient persistentHttp;
 
 String currentCmd = "stop";
 int currentSpeed  = 180;
+unsigned long lastMotorCmdMs   = 0;
+const unsigned long MOTOR_DEADMAN_MS = 15000; // Auto-stop motors if Wi-Fi drops mid-move >15s
 unsigned long lastSensorPostMs = 0;
 unsigned long lastBatPostMs    = 0;
 unsigned long lastWifiCheckMs  = 0;
@@ -80,6 +82,7 @@ void applyMotorPwm(int pwm) {
 }
 
 void setMotors(const String& cmd, int spd) {
+  lastMotorCmdMs = millis();
   currentCmd = cmd;
   currentSpeed = constrain(spd, 80, 255);
 
@@ -234,6 +237,11 @@ void loop() {
   server.handleClient();
 
   unsigned long now = millis();
+
+  // Hardware Deadman Safety Watchdog: auto-stop if moving >15s without fresh command or if Wi-Fi drops!
+  if (currentCmd != "stop" && ((now - lastMotorCmdMs > MOTOR_DEADMAN_MS) || WiFi.status() != WL_CONNECTED)) {
+    setMotors("stop", currentSpeed);
+  }
 
   // 2) Continuous Wi-Fi Self-Healing Watchdog (maintains unbroken connection 24/7)
   if (now - lastWifiCheckMs >= 4000) {

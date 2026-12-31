@@ -100,8 +100,12 @@ class AutonomousNavigator:
         self.goal_xy: tuple[int, int] | None = None
         self.nav_status: str = "IDLE"  # IDLE, NAVIGATING, TAUGHT_REPLAY, AVOIDING_OBSTACLE, BLOCKED_WAITING, ARRIVED
         self.avoidance_events: int = 0
-        self._abort_flag = False
+        self._nav_run_id: int = 0
         self._nav_thread: threading.Thread | None = None
+
+    def _is_run_active(self, run_id: int) -> bool:
+        with self.lock:
+            return self._nav_run_id == run_id
 
     def set_station_coord(self, name: str, gx: int, gy: int) -> dict[str, tuple[int, int]]:
         gx = max(0, min(GRID_W - 1, int(gx)))
@@ -204,12 +208,17 @@ class AutonomousNavigator:
         return [start, goal]
 
     def stop_navigation(self) -> None:
-        self._abort_flag = True
-        self.motor_cb("stop", None)
-        self.ros2.publish_cmd_vel(0.0, 0.0)
+        prev_thread = None
         with self.lock:
+            self._nav_run_id += 1
             self.nav_status = "IDLE"
             self.planned_path = []
+            prev_thread = self._nav_thread
+            self._nav_thread = None
+        self.motor_cb("stop", None)
+        self.ros2.publish_cmd_vel(0.0, 0.0)
+        if prev_thread is not None and prev_thread.is_alive() and prev_thread is not threading.current_thread():
+            prev_thread.join(timeout=0.55)
 
     def navigate_to_station(
         self,
@@ -224,7 +233,6 @@ class AutonomousNavigator:
         - 2D Grid A* Shortest-Path Planner with Active Obstacle Dodging.
         """
         self.stop_navigation()
-        time.sleep(0.06)
 
         goal_xy = self.stations.get(station_name)
         if goal_xy is None:
@@ -244,7 +252,8 @@ class AutonomousNavigator:
         ]
 
         with self.lock:
-            self._abort_flag = False
+            self._nav_run_id += 1
+            my_run_id = self._nav_run_id
             self.goal_name = station_name
             self.goal_xy = goal_xy
             self.planned_path = path
@@ -257,7 +266,7 @@ class AutonomousNavigator:
             sx, sy = float(start_xy[0]), float(start_xy[1])
 
             for step in valid_taught:
-                if self._abort_flag:
+                if not self._is_run_active(my_run_id):
                     break
                 cmd = str(step.get("cmd", "stop")).lower()
                 rem = max(0.05, min(25.0, float(step.get("duration", 1.0))))
@@ -270,7 +279,7 @@ class AutonomousNavigator:
                     continue
 
                 self.motor_cb(cmd, spd)
-                while rem > 0 and not self._abort_flag:
+                while rem > 0 and self._is_run_active(my_run_id):
                     with self.lock:
                         sens = dict(self.sensors)
                     fresh = (time.time() - sens["updated_ts"]) < 4.0
@@ -280,50 +289,57 @@ class AutonomousNavigator:
                         self.motor_cb("stop", None)
                         self.ros2.publish_cmd_vel(0.0, 0.0)
                         with self.lock:
-                            self.nav_status = "BLOCKED_WAITING"
-                            self.avoidance_events += 1
+                            if self._nav_run_id == my_run_id:
+                                self.nav_status = "BLOCKED_WAITING"
+                                self.avoidance_events += 1
                         if on_blocked_voice and (time.time() - last_voice_warn) > 7.5:
                             last_voice_warn = time.time()
                             on_blocked_voice(station_name)
                         time.sleep(0.25)
-                        if not self._abort_flag:
+                        if self._is_run_active(my_run_id):
                             self.motor_cb(cmd, spd)
                         continue
 
                     with self.lock:
-                        self.nav_status = "TAUGHT_REPLAY"
+                        if self._nav_run_id == my_run_id:
+                            self.nav_status = "TAUGHT_REPLAY"
                     dt = min(0.08, rem)
                     time.sleep(dt)
+                    if not self._is_run_active(my_run_id):
+                        break
                     rem -= dt
                     elapsed_total += dt
                     frac = min(1.0, elapsed_total / total_dur)
                     idx = min(len(path) - 1, int(round(frac * (len(path) - 1))))
                     wp = path[idx]
                     with self.lock:
-                        self.pose_x = sx + (goal_xy[0] - sx) * frac if len(path) <= 2 else float(wp[0])
-                        self.pose_y = sy + (goal_xy[1] - sy) * frac if len(path) <= 2 else float(wp[1])
+                        if self._nav_run_id == my_run_id:
+                            self.pose_x = sx + (goal_xy[0] - sx) * frac if len(path) <= 2 else float(wp[0])
+                            self.pose_y = sy + (goal_xy[1] - sy) * frac if len(path) <= 2 else float(wp[1])
 
-            self.motor_cb("stop", None)
-            self.ros2.publish_cmd_vel(0.0, 0.0)
-            if not self._abort_flag:
+            if self._is_run_active(my_run_id):
+                self.motor_cb("stop", None)
+                self.ros2.publish_cmd_vel(0.0, 0.0)
                 with self.lock:
-                    self.pose_x, self.pose_y = float(goal_xy[0]), float(goal_xy[1])
-                    self.nav_status = "ARRIVED"
-                    self.planned_path = [goal_xy]
+                    if self._nav_run_id == my_run_id:
+                        self.pose_x, self.pose_y = float(goal_xy[0]), float(goal_xy[1])
+                        self.nav_status = "ARRIVED"
+                        self.planned_path = [goal_xy]
                 if on_arrived:
                     on_arrived(station_name)
 
         def _drive_loop():
             last_voice_warn = 0.0
-            while not self._abort_flag:
+            while self._is_run_active(my_run_id):
                 cur_xy = (int(round(self.pose_x)), int(round(self.pose_y)))
                 if cur_xy == goal_xy:
                     self.motor_cb("stop", None)
                     self.ros2.publish_cmd_vel(0.0, 0.0)
                     with self.lock:
-                        self.pose_x, self.pose_y = float(goal_xy[0]), float(goal_xy[1])
-                        self.nav_status = "ARRIVED"
-                        self.planned_path = [goal_xy]
+                        if self._nav_run_id == my_run_id:
+                            self.pose_x, self.pose_y = float(goal_xy[0]), float(goal_xy[1])
+                            self.nav_status = "ARRIVED"
+                            self.planned_path = [goal_xy]
                     if on_arrived:
                         on_arrived(station_name)
                     return
@@ -337,7 +353,6 @@ class AutonomousNavigator:
                 if center_blocked:
                     self.motor_cb("stop", None)
                     self.ros2.publish_cmd_vel(0.0, 0.0)
-                    # Project obstacle cell 1 step ahead of current heading
                     rad = math.radians(self.heading_deg)
                     obs_x = int(round(self.pose_x + math.cos(rad)))
                     obs_y = int(round(self.pose_y + math.sin(rad)))
@@ -347,41 +362,45 @@ class AutonomousNavigator:
                     right_ok = sens["right_clear"] >= 0.5
 
                     if left_ok or right_ok:
-                        # ACTIVE OBSTACLE AVOIDANCE: steer toward open free space & re-plan A*!
                         with self.lock:
-                            self.nav_status = "AVOIDING_OBSTACLE"
-                            self.avoidance_events += 1
+                            if self._nav_run_id == my_run_id:
+                                self.nav_status = "AVOIDING_OBSTACLE"
+                                self.avoidance_events += 1
                         dodge_dir = "left" if sens["left_clear"] >= sens["right_clear"] else "right"
                         self.motor_cb(dodge_dir, 175)
                         self.ros2.publish_cmd_vel(0.0, 0.6 if dodge_dir == "left" else -0.6)
                         time.sleep(0.45)
+                        if not self._is_run_active(my_run_id):
+                            return
                         self.motor_cb("forward", 165)
                         self.ros2.publish_cmd_vel(0.18, 0.0)
                         time.sleep(0.45)
+                        if not self._is_run_active(my_run_id):
+                            return
                         self.motor_cb("stop", None)
-                        # Shift pose slightly toward dodge side and re-compute A* around obstacle
                         perp_angle = rad + (-math.pi / 2 if dodge_dir == "left" else math.pi / 2)
                         self.pose_x = max(0, min(GRID_W - 1, self.pose_x + math.cos(perp_angle) * 0.9))
                         self.pose_y = max(0, min(GRID_H - 1, self.pose_y + math.sin(perp_angle) * 0.9))
                         new_path = self.compute_astar_path((int(round(self.pose_x)), int(round(self.pose_y))), goal_xy)
                         with self.lock:
-                            self.planned_path = new_path
+                            if self._nav_run_id == my_run_id:
+                                self.planned_path = new_path
                         continue
                     else:
-                        # All 3 zones blocked — wait safely & politely ask for space
                         with self.lock:
-                            self.nav_status = "BLOCKED_WAITING"
+                            if self._nav_run_id == my_run_id:
+                                self.nav_status = "BLOCKED_WAITING"
                         if on_blocked_voice and (time.time() - last_voice_warn) > 8.0:
                             last_voice_warn = time.time()
                             on_blocked_voice(station_name)
                         time.sleep(0.5)
                         continue
 
-                # Recompute/follow next A* waypoint
                 path_now = self.compute_astar_path(cur_xy, goal_xy)
                 with self.lock:
-                    self.planned_path = path_now
-                    self.nav_status = "NAVIGATING"
+                    if self._nav_run_id == my_run_id:
+                        self.planned_path = path_now
+                        self.nav_status = "NAVIGATING"
 
                 next_wp = path_now[1] if len(path_now) > 1 else goal_xy
                 dx = next_wp[0] - self.pose_x
@@ -394,6 +413,8 @@ class AutonomousNavigator:
                     self.motor_cb(turn_cmd, 170)
                     self.ros2.publish_cmd_vel(0.0, -0.5 if turn_cmd == "right" else 0.5)
                     time.sleep(0.22)
+                    if not self._is_run_active(my_run_id):
+                        return
                     self.heading_deg = desired_deg
                 else:
                     self.heading_deg = desired_deg
@@ -401,15 +422,16 @@ class AutonomousNavigator:
                 self.motor_cb("forward", None)
                 self.ros2.publish_cmd_vel(0.25, 0.0)
                 time.sleep(0.32)
+                if not self._is_run_active(my_run_id):
+                    return
                 self.pose_x = float(next_wp[0])
                 self.pose_y = float(next_wp[1])
 
-            self.motor_cb("stop", None)
-            self.ros2.publish_cmd_vel(0.0, 0.0)
-
         target_fn = _taught_replay_loop if valid_taught else _drive_loop
-        self._nav_thread = threading.Thread(target=target_fn, daemon=True)
-        self._nav_thread.start()
+        t = threading.Thread(target=target_fn, daemon=True)
+        with self.lock:
+            self._nav_thread = t
+        t.start()
         return {
             "ok": True,
             "goal": station_name,

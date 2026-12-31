@@ -1239,20 +1239,27 @@ def apply_server_side_voice_actions(ai_result: dict) -> dict:
                 effects["teaching"] = f"started:{st_name}"
         elif teach_act.lower() == "save":
             with STATE_LOCK:
+                _flush_live_teach_watch()
                 st_name = ROBOT_STATE.get("teaching_station")
                 steps = list(ROBOT_STATE.get("teaching_steps") or [])
                 ROBOT_STATE["teaching_station"] = None
                 ROBOT_STATE["teaching_steps"] = []
-            if st_name:
-                steps.append({"cmd": "stop", "duration": 0.2})
+            if st_name and steps:
+                if steps[-1].get("cmd") != "stop":
+                    steps.append({"cmd": "stop", "duration": 0.2})
                 stations = load_stations()
                 stations[st_name] = steps
+                if st_name.lower() != "kitchen" and not st_name.startswith("Return:"):
+                    stations[f"Return:{st_name}"] = compute_reverse_return_steps(steps)
                 save_stations(stations)
                 effects["teaching"] = f"saved:{st_name}"
         elif teach_act.lower() == "cancel":
             with STATE_LOCK:
+                LIVE_TEACH_WATCH["cmd"] = None
+                LIVE_TEACH_WATCH["start_ts"] = 0.0
                 ROBOT_STATE["teaching_station"] = None
                 ROBOT_STATE["teaching_steps"] = []
+            execute_motor_command("stop")
             effects["teaching"] = "cancelled"
 
     set_table = (ai_result.get("set_table") or "").strip()
@@ -1271,7 +1278,7 @@ def apply_server_side_voice_actions(ai_result: dict) -> dict:
         run_station_route(goto_st)
         effects["goto_station"] = goto_st
 
-    # Kitchen voice status & dispatch
+    # Kitchen voice status & full autonomous delivery dispatch
     k_upd = ai_result.get("kitchen_update")
     if isinstance(k_upd, dict) and k_upd.get("target"):
         target = str(k_upd["target"]).strip().lower()
@@ -1288,8 +1295,9 @@ def apply_server_side_voice_actions(ai_result: dict) -> dict:
         if matched_order:
             save_orders(orders)
             effects["kitchen_order"] = matched_order["id"]
-            if disp:
-                run_station_route(matched_order.get("table", "Table 1"))
+            if disp or (new_st == "ready" and ROBOT_STATE["autopilot"].get("enabled", True)):
+                if ROBOT_STATE["autopilot"]["phase"] in ("STANDBY", "PATROLLING"):
+                    start_autonomous_delivery(matched_order)
 
     # Menu voice price / availability update
     m_upd = ai_result.get("menu_update")
@@ -1331,6 +1339,28 @@ def admin_suite_ui():
 @app.route("/qr")
 def qr_sheet_ui():
     return render_template("qr_sheet.html")
+
+
+@app.route("/api/qr.svg")
+def api_local_qr_svg():
+    """100% Offline Local LAN QR Vector SVG Generator so /qr works even without internet."""
+    data_str = (request.args.get("data") or "https://10.101.40.210:5443/table/1").strip()
+    try:
+        import io
+        import qrcode
+        import qrcode.image.svg
+
+        qr = qrcode.QRCode(version=None, box_size=10, border=2)
+        qr.add_data(data_str)
+        qr.make(fit=True)
+        img = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+        buf = io.BytesIO()
+        img.save(buf)
+        return Response(buf.getvalue(), mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"})
+    except Exception:
+        from urllib.parse import quote
+        from flask import redirect
+        return redirect(f"https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data={quote(data_str)}")
 
 
 @app.route("/table/<int:table_num>")

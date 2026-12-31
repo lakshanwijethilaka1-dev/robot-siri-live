@@ -63,12 +63,13 @@
       const cards = [];
       for (let i = 1; i <= 8; i++) {
         const targetUrl = `${base}/table/${i}`;
-        const qrImg = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(targetUrl)}`;
+        const localQr = `/api/qr.svg?data=${encodeURIComponent(targetUrl)}`;
+        const cloudFallback = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(targetUrl)}`;
         cards.push(`
           <div class="qr-card">
             <div style="font-size:0.84rem;font-weight:800;color:#0284c7;">සිරිදේවි හෝටලය • රොබෝ සිරි</div>
             <div style="font-size:1.45rem;font-weight:900;color:#0f172a;">🪑 මේස අංක ${i} (Table ${i})</div>
-            <img src="${qrImg}" alt="මේස ${i} QR" />
+            <img src="${localQr}" onerror="this.onerror=null;this.src='${cloudFallback}';" alt="මේස ${i} QR" />
             <div style="font-size:0.83rem;font-weight:700;color:#1e293b;">
               📱 දුරකථනයෙන් Scan කර රොබෝ සිරිව මේසයට ගෙන්වන්න හෝ ආහාර ඇණවුම් කරන්න!
             </div>

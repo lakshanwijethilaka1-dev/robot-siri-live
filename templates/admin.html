@@ -756,16 +756,17 @@
 
     function playAdminOrderChime() {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!adminVoiceCtx) adminVoiceCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (adminVoiceCtx.state === 'suspended') adminVoiceCtx.resume().catch(() => {});
         [784, 1046].forEach((f, idx) => {
-          const osc = ctx.createOscillator();
-          const g = ctx.createGain();
+          const osc = adminVoiceCtx.createOscillator();
+          const g = adminVoiceCtx.createGain();
           osc.frequency.value = f;
-          g.gain.setValueAtTime(0.2, ctx.currentTime + idx * 0.15);
-          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.15 + 0.4);
-          osc.connect(g); g.connect(ctx.destination);
-          osc.start(ctx.currentTime + idx * 0.15);
-          osc.stop(ctx.currentTime + idx * 0.15 + 0.42);
+          g.gain.setValueAtTime(0.2, adminVoiceCtx.currentTime + idx * 0.15);
+          g.gain.exponentialRampToValueAtTime(0.001, adminVoiceCtx.currentTime + idx * 0.15 + 0.4);
+          osc.connect(g); g.connect(adminVoiceCtx.destination);
+          osc.start(adminVoiceCtx.currentTime + idx * 0.15);
+          osc.stop(adminVoiceCtx.currentTime + idx * 0.15 + 0.42);
         });
       } catch (e) {}
     }
@@ -872,11 +873,12 @@
     }
 
     const STATUS_SI = {
-      new: 'අලුත්',
-      preparing: 'පිසෙමින්',
-      ready: 'සූදානම්',
-      delivering: 'රැගෙන යයි',
-      completed: 'අවසන්'
+      pending: '⏳ අලුත්',
+      new: '⏳ අලුත්',
+      preparing: '🍳 පිසෙමින්',
+      ready: '✅ සූදානම්',
+      delivering: '🚀 රැගෙන යයි',
+      completed: '✔️ අවසන්'
     };
 
     const CMD_SI = {
@@ -889,16 +891,22 @@
 
     const PHASE_SI = {
       STANDBY: 'සූදානම්',
+      CUSTOMER_TALKING: 'පාරිභෝගිකයා සමඟ',
       DELIVERING: 'ඇණවුම රැගෙන යයි',
       AWAITING_PICKUP: 'කෑම ගන්නා තුරු',
       RETURNING_KITCHEN: 'කුස්සියට එමින්',
-      PATROLLING: 'මුර සංචාරයේ'
+      OBSTACLE_PAUSED: 'බාධකයක් ඉදිරියේ',
+      PATROLLING: 'මුර සංචාරයේ',
+      MANUAL_HOLD: 'අතින් පාලනය'
     };
 
     const NAV_STATUS_SI = {
       IDLE: 'සූදානම්',
       MOVING: 'ගමන් කරයි',
+      NAVIGATING: 'ගමන් කරයි',
+      TAUGHT_REPLAY: 'උගන්වන ලද පාරේ යයි',
       TEACHING_REPLAY: 'උගන්වන ලද පාරේ යයි',
+      BLOCKED_WAITING: 'බාධකයක් — ඉඩ දෙන තුරු රැඳේ',
       AVOIDING_OBSTACLE: 'බාධකය මඟහරියි!',
       ARRIVED: 'ළඟා විය'
     };

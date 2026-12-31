@@ -783,7 +783,7 @@
     const LANG_LABELS = {
       si: '🇱🇰 සිංහල (සමීර)',
       ta: '🇱🇰 தமிழ் (குமார்)',
-      en: '🌐 English (Guy)'
+      en: '🌐 English (Christopher)'
     };
 
     const EMOTION_LABELS = {
@@ -1010,7 +1010,9 @@
           setRobotEmotion('excited');
           showToast(`✅ ${data.order.id} — ${t.orderSentToast}`);
           if (data.spoken) document.getElementById('replyText').textContent = data.spoken;
-          if (data.audio_b64) await playRobotVoiceBase64(data.audio_b64);
+          if (data.audio_b64 || data.spoken) {
+            await playRobotVoiceBase64(data.audio_b64 || '', data.spoken || '', UI_LANG, data.audio_mime || '');
+          }
         }
       } catch (e) {}
     }
@@ -1551,9 +1553,9 @@
       }
 
       if (data.teaching_station) {
-        document.getElementById('subStatusText').textContent = `🧭 Voice Path Learning: ${data.teaching_station}`;
+        document.getElementById('subStatusText').textContent = `🧭 ${data.teaching_station}`;
       } else {
-        document.getElementById('subStatusText').textContent = 'Gemini Live Voice • Eye-Tracking ON';
+        document.getElementById('subStatusText').textContent = (CUST_I18N[UI_LANG] || CUST_I18N.si).subStatus;
       }
     }
 
