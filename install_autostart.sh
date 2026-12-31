@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
-# install_autostart.sh — සම්පූර්ණ ස්වයංක්‍රීය ස්ථාපන කේතය (Raspberry Pi 64-bit)
-# 1) python3-venv, espeak-ng, ffmpeg, openssl ස්ථාපනය කරයි
-# 2) .venv තුළ flask, edge-tts (>=7.0.0 පිරිමි රොබෝ හඬ), google-genai ස්ථාපනය කරයි
-# 3) පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher) පරීක්ෂා කර තහවුරු කරයි
-# 4) Raspberry Pi On කළ සැනින් ඉබේම Start වන systemd සේවාව සකසයි
+# install_autostart.sh — ශ්‍රී ලංකාවේ මන්දගාමී/කැඩෙන අන්තර්ජාල සබඳතා වලටද ඔරොත්තු දෙන
+# ස්වයංක්‍රීය ස්ථාපන කේතය (Raspberry Pi 64-bit — piwheels timeout දෝෂ රහිතයි!)
 # =============================================================================
 set -e
 
@@ -15,23 +12,64 @@ VENV_DIR="$APP_DIR/.venv"
 SERVICE_FILE="/etc/systemd/system/robot-siri-live.service"
 
 echo "=================================================================="
-echo " 🤖 රොබෝ සිරි (Robot Siri Live) — පද්ධතිය පිළිවෙලට ස්ථාපනය වෙමින් පවතී..."
+echo " 🤖 රොබෝ සිරි (Robot Siri Live) — වේගවත් ස්ථාපනය ආරම්භ විය..."
 echo "=================================================================="
 
-# 1. Install system dependencies (espeak-ng offline male robot voice + venv + SSL)
+# 1. Install only missing system packages (ignores broken third-party apt repos like ngrok.list!)
 if command -v apt-get >/dev/null 2>&1; then
-  echo "[1/5] අවශ්‍ය පද්ධති මෘදුකාංග (python3-venv, espeak-ng, ffmpeg, openssl) පරීක්ෂා කරමින්..."
-  sudo apt-get update -qq || true
-  sudo apt-get install -y -qq python3-venv python3-pip espeak-ng ffmpeg openssl >/dev/null 2>&1 || true
+  MISSING_PKGS=""
+  python3 -m venv --help >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS python3-venv"
+  command -v espeak-ng >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS espeak-ng"
+  command -v ffmpeg >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS ffmpeg"
+  command -v openssl >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS openssl"
+  command -v fuser >/dev/null 2>&1 || MISSING_PKGS="$MISSING_PKGS psmisc"
+
+  if [ -n "$MISSING_PKGS" ]; then
+    echo "[1/5] අවශ්‍ය පද්ධති මෙවලම් ස්ථාපනය කරමින්:$MISSING_PKGS ..."
+    sudo apt-get install -y -qq $MISSING_PKGS >/dev/null 2>&1 || {
+      sudo apt-get update -o Dir::Etc::sourceparts="-" -qq >/dev/null 2>&1 || true
+      sudo apt-get install -y -qq $MISSING_PKGS >/dev/null 2>&1 || true
+    }
+  else
+    echo "[1/5] අවශ්‍ය පද්ධති මෙවලම් සියල්ල දැනටමත් ස්ථාපනය වී ඇත ✅"
+  fi
 fi
 
-# 2. Create clean dedicated Python Virtual Environment (.venv) & install requirements.txt
-echo "[2/5] Python Virtual Environment (.venv) සහ පිරිමි රොබෝ හඬ පුස්තකාල (edge-tts, google-genai) ස්ථාපනය කරමින්..."
+# 2. Create .venv & install Python packages directly from fast PyPI Cloudflare CDN
+#    (PIP_CONFIG_FILE=/dev/null bypasses Raspberry Pi's slow piwheels.org mirror!)
+echo "[2/5] Python Virtual Environment (.venv) සහ AI / පිරිමි රොබෝ හඬ පැකේජ ස්ථාපනය කරමින්..."
 if [ ! -x "$VENV_DIR/bin/python" ]; then
   python3 -m venv "$VENV_DIR"
 fi
-"$VENV_DIR/bin/pip" install --upgrade pip -q
-"$VENV_DIR/bin/pip" install --upgrade -r "$APP_DIR/requirements.txt" -q
+
+pip_install_fast() {
+  local label="$1"
+  shift
+  echo "   ↳ $label බාගත කරමින් (Fast PyPI CDN)..."
+  local attempt=1
+  while [ $attempt -le 4 ]; do
+    if PIP_CONFIG_FILE=/dev/null PIP_DISABLE_PIP_VERSION_CHECK=1 \
+       "$VENV_DIR/bin/pip" install \
+       --index-url https://pypi.org/simple \
+       --default-timeout=120 \
+       --retries=10 \
+       --prefer-binary \
+       -q "$@"; then
+      return 0
+    fi
+    echo "   ⚠️ ජාලය මන්දගාමී විය — නැවත උත්සාහ කරමින් ($attempt/4)..."
+    sleep 2
+    attempt=$((attempt + 1))
+  done
+  echo "   ❌ $label බාගත කිරීමට අපහසු විය. කරුණාකර Wi-Fi/Data පරීක්ෂා කර නැවත ධාවනය කරන්න."
+  return 1
+}
+
+pip_install_fast "[2.1/4] Flask වෙබ් සර්වරය" "flask>=3.0.0"
+pip_install_fast "[2.2/4] Edge-TTS 100% පිරිමි රොබෝ කටහඬ" "edge-tts>=7.0.0"
+pip_install_fast "[2.3/4] Offline QR කේත උත්පාදකය" "qrcode>=7.4"
+pip_install_fast "[2.4/4] Google Gemini AI මොළය" "google-genai>=1.0.0"
+
 sudo chown -R "$RUN_USER:$RUN_USER" "$VENV_DIR" 2>/dev/null || chown -R "$RUN_USER:$RUN_USER" "$VENV_DIR" || true
 
 chmod +x "$APP_DIR/start_siri_live.sh"
@@ -48,7 +86,7 @@ if [ ! -f "$USER_HOME/cert.pem" ] || [ ! -f "$USER_HOME/key.pem" ]; then
     -subj "/CN=waiter-robot" >/dev/null 2>&1
   sudo chown "$RUN_USER:$RUN_USER" "$USER_HOME/cert.pem" "$USER_HOME/key.pem" 2>/dev/null || true
 else
-  echo "[3/5] HTTPS සහතික දැනටමත් පවතී ($USER_HOME/cert.pem)."
+  echo "[3/5] HTTPS සහතික දැනටමත් පවතී ($USER_HOME/cert.pem) ✅"
 fi
 
 # 4. Clean stale empty cache files & verify 100% Male Robot Voice + 56-Item Menu initialization

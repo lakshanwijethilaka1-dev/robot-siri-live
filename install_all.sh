@@ -16,9 +16,14 @@ echo "=================================================================="
 echo " 🚀 රොබෝ සිරි (Robot Siri Live) — සියලුම අංග එකවර ස්ථාපනය ආරම්භ විය!"
 echo "=================================================================="
 
+# Only invoke apt-get if git or curl is actually missing (avoids noisy broken ngrok.list warnings!)
 if command -v apt-get >/dev/null 2>&1; then
-  sudo apt-get update -qq || true
-  sudo apt-get install -y -qq git curl python3-venv python3-pip espeak-ng ffmpeg openssl psmisc >/dev/null 2>&1 || true
+  NEED_BASE=""
+  command -v git >/dev/null 2>&1 || NEED_BASE="$NEED_BASE git"
+  command -v curl >/dev/null 2>&1 || NEED_BASE="$NEED_BASE curl"
+  if [ -n "$NEED_BASE" ]; then
+    sudo apt-get install -y -qq $NEED_BASE >/dev/null 2>&1 || true
+  fi
 fi
 
 mkdir -p "$BACKUP_DIR"
