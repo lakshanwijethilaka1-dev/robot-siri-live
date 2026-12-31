@@ -28,18 +28,18 @@
 
 ---
 
-## 🚀 Raspberry Pi (`lakshansiri@waiter-robot`) ස්ථාපනය සහ යාවත්කාලීන කිරීම
+## 🚀 Raspberry Pi (`lakshansiri@waiter-robot`) වෙත සියල්ල එකවර දාගැනීම (එකම Command එකයි!)
 
-### 1️⃣ අලුතින්ම ස්ථාපනය කිරීමට (එක වරක් පමණි):
+ඔබේ Raspberry Pi (`lakshansiri@waiter-robot:~ $`) Terminal එකේ පහත **තනි පේළිය** Copy කර Paste කර Enter කරන්න (අලුතින්ම දැමීමට සහ යාවත්කාලීන කිරීමට දෙකටම මෙම එකම Command එක වැඩ කරයි):
+
 ```bash
-cd ~ && git clone https://github.com/lakshanwijethilaka1-dev/robot-siri-live.git && cd robot-siri-live && bash install_autostart.sh
+curl -fsSL https://raw.githubusercontent.com/lakshanwijethilaka1-dev/robot-siri-live/main/install_all.sh | bash
 ```
 
-### 2️⃣ දැනටමත් Clone කර ඇත්නම් අලුත්ම පිරිමි රොබෝ හඬ සහ වේගවත් පද්ධතිය දාගැනීමට:
+*(විකල්ප ලෙස Git මඟින් කෙලින්ම ක්‍රියාත්මක කිරීමට:)*
 ```bash
-cd ~/robot-siri-live && git pull && bash install_autostart.sh
+cd ~ && ([ -d robot-siri-live/.git ] && git -C robot-siri-live pull || git clone https://github.com/lakshanwijethilaka1-dev/robot-siri-live.git) && bash ~/robot-siri-live/install_autostart.sh
 ```
-*(මින්පසු ඕනෑම අවස්ථාවක `cd ~/robot-siri-live && bash update_siri.sh` මඟින් තනි විධානයකින් යාවත්කාලීන කළ හැක!)*
 
 ---
 

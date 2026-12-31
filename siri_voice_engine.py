@@ -230,13 +230,14 @@ def synthesize_guaranteed_male_voice(
     cache_key = hashlib.sha256(f"MALE_V2|{lg}|{voice}|{rate}|{pitch}|{clean_text}".encode("utf-8")).hexdigest()[:24]
     mp3_path = cache_dir / f"{cache_key}.mp3"
     wav_path = cache_dir / f"{cache_key}.wav"
+    offline_wav_path = cache_dir / f"{cache_key}_offline.wav"
 
     if mp3_path.is_file() and mp3_path.stat().st_size > 200:
         data = mp3_path.read_bytes()
         return data, _detect_audio_mime(data), f"cache:{voice}"
     if wav_path.is_file() and wav_path.stat().st_size > 200:
         data = wav_path.read_bytes()
-        return data, _detect_audio_mime(data), "cache:male_wav"
+        return data, _detect_audio_mime(data), "cache:gemini_male_wav"
 
     # Tier 1: Fast Neural Male Voice (Sameera / Kumar / Christopher)
     audio = _tier1_edge_male_tts(clean_text, voice=voice, rate=rate, pitch=pitch, out_mp3=mp3_path)
@@ -249,7 +250,10 @@ def synthesize_guaranteed_male_voice(
         return audio, _detect_audio_mime(audio), "gemini_tts:Charon(Male)"
 
     # Tier 3: Offline Raspberry Pi espeak-ng Deep Male Robot (+m3)
-    audio = _tier3_espeak_male_robot_tts(clean_text, lang=lg, out_wav=wav_path)
+    if offline_wav_path.is_file() and offline_wav_path.stat().st_size > 200:
+        data = offline_wav_path.read_bytes()
+        return data, "audio/wav", "cache:espeak_male_robot(+m3)"
+    audio = _tier3_espeak_male_robot_tts(clean_text, lang=lg, out_wav=offline_wav_path)
     if audio:
         return audio, "audio/wav", "espeak_ng:male_robot(+m3)"
 

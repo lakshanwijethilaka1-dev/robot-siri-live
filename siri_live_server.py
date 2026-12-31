@@ -784,6 +784,7 @@ def run_station_route(station_name: str, on_arrived=None) -> dict:
             if ROBOT_STATE.get("moving_target") == dest:
                 ROBOT_STATE["mode"] = "IDLE"
                 ROBOT_STATE["moving_target"] = None
+            ROBOT_STATE["autopilot"]["destination"] = dest
         notify_live_stream()
         if on_arrived:
             on_arrived(dest)
@@ -1572,7 +1573,7 @@ def api_live_interact():
             if image_bytes:
                 LATEST_CAMERA_FRAME["jpeg"] = image_bytes
                 LATEST_CAMERA_FRAME["ts"] = time.time()
-        text_prompt = (request.form.get("text") or "").strip()
+        text_prompt = (request.form.get("text") or request.form.get("transcript") or "").strip()
         table_name = request.form.get("table") or table_name
         surface = request.form.get("surface") or "customer_head"
         try:
@@ -1581,7 +1582,7 @@ def api_live_interact():
             cart = []
     else:
         body = request.get_json(silent=True) or {}
-        text_prompt = (body.get("text") or "").strip()
+        text_prompt = (body.get("text") or body.get("transcript") or "").strip()
         table_name = body.get("table") or table_name
         surface = body.get("surface") or "customer_head"
         cart = body.get("cart") or []
@@ -2033,15 +2034,26 @@ def api_orders():
     audio_bytes, audio_mime, engine_used = synthesize_male_voice_audio(spoken, lang=lang)
     audio_b64 = base64.b64encode(audio_bytes).decode("ascii") if audio_bytes else ""
 
-    # Autonomous Return-to-Kitchen after taking order at a table
-    if ROBOT_STATE["autopilot"].get("enabled", True) and ROBOT_STATE["autopilot"].get("auto_return_kitchen", True):
+    # Autonomous Return-to-Kitchen after taking order directly on Robot Siri at a table
+    is_qr_order = "qr order" in str(body.get("notes") or "").lower()
+    if (
+        not is_qr_order
+        and ROBOT_STATE["autopilot"].get("enabled", True)
+        and ROBOT_STATE["autopilot"].get("auto_return_kitchen", True)
+    ):
         def _delayed_return():
             time.sleep(4.2)
+            should_return = False
             with STATE_LOCK:
-                if ROBOT_STATE["autopilot"]["phase"] == "STANDBY":
+                if (
+                    ROBOT_STATE["autopilot"]["phase"] == "STANDBY"
+                    and str(ROBOT_STATE["autopilot"].get("destination") or "Kitchen").lower() != "kitchen"
+                ):
                     ROBOT_STATE["autopilot"]["phase"] = "RETURNING_KITCHEN"
                     ROBOT_STATE["autopilot"]["destination"] = "Kitchen"
-            run_station_route("Kitchen", on_arrived=lambda _d: ROBOT_STATE["autopilot"].update({"phase": "STANDBY"}))
+                    should_return = True
+            if should_return:
+                run_station_route("Kitchen", on_arrived=lambda _d: ROBOT_STATE["autopilot"].update({"phase": "STANDBY", "destination": "Kitchen"}))
 
         threading.Thread(target=_delayed_return, daemon=True).start()
 
