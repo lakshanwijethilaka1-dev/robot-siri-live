@@ -481,6 +481,9 @@
       <button id="autoVadToggle" class="btn" style="padding:4px 9px;font-size:0.7rem;border-color:var(--border-cyan);color:#7ef4ff;">
         🎙️ ස්වයංක්‍රීය සවන්දීම: සක්‍රීයයි
       </button>
+      <button id="micGainBtn" class="btn" style="padding:4px 9px;font-size:0.7rem;border-color:rgba(16,185,129,0.5);color:#6ee7b7;">
+        🎚️ මයික් බලය: අධි (3.6×)
+      </button>
     </div>
 
     <!-- Expressive Animated Robot Siri Head with Dynamic Eyebrows, Eye-Tracking Pupils, Cheeks & Lip-Sync Mouth -->
@@ -1371,60 +1374,93 @@
       } catch (e) {}
     }
 
+    let currentBufferSource = null;
+    let postSpeakMuteUntil = 0;
+    let micPreampNode = null;
+    const MIC_GAIN_PRESETS = [
+      { gain: 2.2, label: 'සාමාන්‍ය (2.2×)' },
+      { gain: 3.6, label: 'අධි (3.6×)' },
+      { gain: 5.2, label: 'උපරිම දුර (5.2×)' }
+    ];
+    let micGainPresetIdx = 1;
+
+    function stopCurrentSpeechPlayback() {
+      if (currentBufferSource) {
+        try { currentBufferSource.stop(); } catch (e) {}
+        currentBufferSource = null;
+      }
+      if (currentAudioEl) {
+        try { currentAudioEl.pause(); } catch (e) {}
+        currentAudioEl = null;
+      }
+    }
+
     function connectMaleRobotVoiceDsp(sourceNode, analyserNode) {
-      if (!audioCtx || !ROBOT_VOICE_FX) {
-        sourceNode.connect(analyserNode);
+      if (!audioCtx) return;
+      if (!ROBOT_VOICE_FX) {
+        const cleanGain = audioCtx.createGain();
+        cleanGain.gain.value = 1.25 * SPEAKER_VOLUME;
+        sourceNode.connect(cleanGain);
+        cleanGain.connect(analyserNode);
         analyserNode.connect(audioCtx.destination);
         return;
       }
-      // 1. Masculine Baritone Chest Resonance (+5.5 dB lowshelf @ 175 Hz)
-      const bassBoost = audioCtx.createBiquadFilter();
-      bassBoost.type = 'lowshelf';
-      bassBoost.frequency.value = 175;
-      bassBoost.gain.value = 5.5;
+      // 1. Cut muddy sub-85Hz rumble that distorts small phone speakers
+      const rumbleCut = audioCtx.createBiquadFilter();
+      rumbleCut.type = 'highpass';
+      rumbleCut.frequency.value = 85;
 
-      // 2. Crisp Consonant Clarity (+2.4 dB peaking @ 2650 Hz)
-      const clarity = audioCtx.createBiquadFilter();
-      clarity.type = 'peaking';
-      clarity.frequency.value = 2650;
-      clarity.Q.value = 1.1;
-      clarity.gain.value = 2.4;
+      // 2. Clean Natural Male Chest Warmth (+1.8 dB @ 165 Hz — masculine without boominess)
+      const maleWarmth = audioCtx.createBiquadFilter();
+      maleWarmth.type = 'peaking';
+      maleWarmth.frequency.value = 165;
+      maleWarmth.Q.value = 1.1;
+      maleWarmth.gain.value = 1.8;
 
-      // 3. Futuristic Male Robot Metallic Micro-Resonator (13ms short comb delay)
-      const dryGain = audioCtx.createGain();
-      dryGain.gain.value = 0.92;
+      // 3. HD Sinhala / Tamil / English Vocal Clarity & Consonant Articulation (+4.2 dB @ 3100 Hz)
+      const hdClarity = audioCtx.createBiquadFilter();
+      hdClarity.type = 'peaking';
+      hdClarity.frequency.value = 3100;
+      hdClarity.Q.value = 0.85;
+      hdClarity.gain.value = 4.2;
 
-      const metalDelay = audioCtx.createDelay(0.05);
-      metalDelay.delayTime.value = 0.013;
-      const metalFeedback = audioCtx.createGain();
-      metalFeedback.gain.value = 0.18;
-      const wetGain = audioCtx.createGain();
-      wetGain.gain.value = 0.17;
+      // 4. Broadcast Loudness Compressor + Clean Makeup Gain (loud & even without echo blur!)
+      const comp = audioCtx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 12;
+      comp.ratio.value = 3.5;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.14;
 
-      sourceNode.connect(bassBoost);
-      bassBoost.connect(clarity);
+      const outGain = audioCtx.createGain();
+      outGain.gain.value = 1.45 * SPEAKER_VOLUME;
 
-      // Dry clear vocal path
-      clarity.connect(dryGain);
-      dryGain.connect(analyserNode);
-
-      // Wet metallic robot harmonic path
-      clarity.connect(metalDelay);
-      metalDelay.connect(metalFeedback);
-      metalFeedback.connect(metalDelay);
-      metalDelay.connect(wetGain);
-      wetGain.connect(analyserNode);
-
+      sourceNode.connect(rumbleCut);
+      rumbleCut.connect(maleWarmth);
+      maleWarmth.connect(hdClarity);
+      hdClarity.connect(comp);
+      comp.connect(outGain);
+      outGain.connect(analyserNode);
       analyserNode.connect(audioCtx.destination);
+    }
+
+    function base64ToArrayBuffer(b64) {
+      const bin = atob(b64);
+      const len = bin.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes.buffer;
     }
 
     async function playRobotVoiceBase64(b64, fallbackText = '', fallbackLang = 'si', audioMime = '') {
       isBusySpeakingOrThinking = true;
-      setRobotMode('SPEAKING');
-
-      if (currentAudioEl) {
-        try { currentAudioEl.pause(); } catch (e) {}
+      if (isRecording) {
+        // Discard any partial mic recording so robot never talks over or records itself
+        isRecording = false;
+        try { if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop(); } catch (e) {}
       }
+      setRobotMode('SPEAKING');
+      stopCurrentSpeechPlayback();
 
       // If b64 was empty, request guaranteed server-side Male Robot audio once — NEVER play Android's female Sinhala/Tamil TTS!
       if (!b64 && fallbackText) {
@@ -1442,8 +1478,14 @@
         } catch (e) {}
       }
 
+      const releaseToListening = () => {
+        speakerAnalyser = null;
+        postSpeakMuteUntil = Date.now() + 480; // Software echo-gate cooldown after robot speech
+        isBusySpeakingOrThinking = false;
+        setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
+      };
+
       if (!b64) {
-        // Strict Anti-Female Lock: ONLY allow browser speechSynthesis if an explicit MALE English voice exists!
         if (fallbackText && fallbackLang === 'en' && 'speechSynthesis' in window) {
           const voices = window.speechSynthesis.getVoices() || [];
           const maleVoice = voices.find(v =>
@@ -1457,53 +1499,59 @@
               const u = new SpeechSynthesisUtterance(fallbackText);
               u.voice = maleVoice;
               u.lang = maleVoice.lang || 'en-US';
-              u.pitch = 0.65;
-              u.onend = u.onerror = () => {
-                isBusySpeakingOrThinking = false;
-                setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-                resolve();
-              };
+              u.pitch = 0.88;
+              u.onend = u.onerror = () => { releaseToListening(); resolve(); };
               window.speechSynthesis.speak(u);
             });
           }
         }
         playFuturisticRobotBeep();
-        isBusySpeakingOrThinking = false;
-        setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
+        releaseToListening();
         return;
       }
 
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {}
+      }
       if (audioCtx && audioCtx.state === 'suspended') {
         try { await audioCtx.resume(); } catch (e) {}
       }
 
-      // Auto-detect WAV ("UklGR" == "RIFF") vs MP3
-      const resolvedMime = audioMime || (b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+      const rawBuf = base64ToArrayBuffer(b64);
 
-      return new Promise(resolve => {
-        const audio = new Audio(`data:${resolvedMime};base64,${b64}`);
-        audio.volume = SPEAKER_VOLUME;
-        audio.preservesPitch = false;
-        currentAudioEl = audio;
-
-        if (audioCtx && audioCtx.state === 'running') {
-          try {
-            const src = audioCtx.createMediaElementSource(audio);
+      // Primary Path: Native WebAudio PCM decodeAudioData -> AudioBufferSourceNode (100% immune to Android Chrome MediaElement mute!)
+      if (audioCtx && audioCtx.state === 'running') {
+        try {
+          const decoded = await audioCtx.decodeAudioData(rawBuf.slice(0));
+          return await new Promise(resolve => {
+            const src = audioCtx.createBufferSource();
+            src.buffer = decoded;
+            currentBufferSource = src;
             speakerAnalyser = audioCtx.createAnalyser();
             speakerAnalyser.fftSize = 256;
             connectMaleRobotVoiceDsp(src, speakerAnalyser);
-          } catch (e) {}
+            src.onended = () => {
+              if (currentBufferSource === src) currentBufferSource = null;
+              setTimeout(() => { releaseToListening(); resolve(); }, 100);
+            };
+            src.start(0);
+          });
+        } catch (e) {
+          // Fall through to clean Blob Audio element if decodeAudioData fails
         }
+      }
 
+      // Secondary Fallback: Clean Blob URL <audio> WITHOUT createMediaElementSource
+      const resolvedMime = audioMime || (b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+      const blobUrl = URL.createObjectURL(new Blob([rawBuf], { type: resolvedMime }));
+      return new Promise(resolve => {
+        const audio = new Audio(blobUrl);
+        audio.volume = Math.min(1.0, SPEAKER_VOLUME);
+        currentAudioEl = audio;
         const finish = () => {
-          speakerAnalyser = null;
-          setTimeout(() => {
-            isBusySpeakingOrThinking = false;
-            setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
-            resolve();
-          }, 140);
+          URL.revokeObjectURL(blobUrl);
+          setTimeout(() => { releaseToListening(); resolve(); }, 100);
         };
-
         audio.onended = finish;
         audio.onerror = finish;
         audio.play().catch(finish);
@@ -1569,19 +1617,23 @@
       return '';
     }
 
-    function startVoiceRecording() {
+    let manualMicTrigger = false;
+
+    function startVoiceRecording(isManualTap = false) {
       if (!micStream || isRecording) return;
       // Barge-In: if user manually taps mic while robot is speaking, interrupt robot speech!
-      if (currentAudioEl && !currentAudioEl.paused) {
-        try { currentAudioEl.pause(); } catch (e) {}
+      if (isManualTap && isBusySpeakingOrThinking) {
+        stopCurrentSpeechPlayback();
         isBusySpeakingOrThinking = false;
       }
       if (isBusySpeakingOrThinking) return;
+      if (!isManualTap && Date.now() < postSpeakMuteUntil) return;
 
+      manualMicTrigger = !!isManualTap;
       recordedChunks = [];
       const mime = getSupportedAudioMime();
       try {
-        mediaRecorder = mime ? new MediaRecorder(micStream, { mimeType: mime }) : new MediaRecorder(micStream);
+        mediaRecorder = mime ? new MediaRecorder(micStream, { mimeType: mime, audioBitsPerSecond: 64000 }) : new MediaRecorder(micStream);
       } catch (e) {
         mediaRecorder = new MediaRecorder(micStream);
       }
@@ -1591,10 +1643,14 @@
       };
 
       mediaRecorder.onstop = async () => {
+        const wasBusy = isBusySpeakingOrThinking;
         isRecording = false;
+        manualMicTrigger = false;
         document.getElementById('micOrbBtn').classList.remove('recording');
+        if (wasBusy) return; // Discarded because robot began speaking
         const durationMs = Date.now() - speechStartTs;
-        if (!recordedChunks.length || durationMs < 360) {
+        const totalBytes = recordedChunks.reduce((acc, b) => acc + (b.size || 0), 0);
+        if (!recordedChunks.length || durationMs < 280 || totalBytes < 450) {
           setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
           return;
         }
@@ -1605,8 +1661,10 @@
       speechStartTs = Date.now();
       lastLoudTs = Date.now();
       isRecording = true;
-      mediaRecorder.start();
+      // 100ms timeslice ensures every spoken syllable from the very start to end is flushed cleanly
+      mediaRecorder.start(100);
       document.getElementById('micOrbBtn').classList.add('recording');
+      document.getElementById('heardText').textContent = '🔴 රොබෝ සිරි අසා සිටියි — දැන් කතා කරන්න...';
       setRobotMode('LISTENING');
       setRobotEmotion('curious');
     }
@@ -1621,7 +1679,9 @@
       isBusySpeakingOrThinking = true;
       setRobotMode('THINKING');
       setRobotEmotion('thinking');
-      document.getElementById('heardText').textContent = text ? `You: ${text}` : '🧠 Gemini සිතමින්...';
+      document.getElementById('heardText').textContent = text && text !== '[PROACTIVE_CUSTOMER_ARRIVED]'
+        ? `🗣️ “${text}”`
+        : '🧠 Gemini සිතමින්...';
 
       const fd = new FormData();
       if (audioBlob) fd.append('audio', audioBlob, 'voice.webm');
@@ -1642,7 +1702,9 @@
           isBusySpeakingOrThinking = false;
           setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
           if (!data.sleeping) setRobotEmotion('happy');
-          document.getElementById('heardText').textContent = data.sleeping ? '😴 Standby — Say "හෙලෝ සිරි" to wake' : '🎤 Listening...';
+          document.getElementById('heardText').textContent = data.sleeping
+            ? '😴 විවේකයෙන් — "හෙලෝ සිරි" කියන්න'
+            : '🎤 සවන් දෙමින් සිටියි — කෙළින්ම කතා කරන්න...';
           return;
         }
 
@@ -1658,7 +1720,7 @@
 
         if (Array.isArray(data.cart_add) && data.cart_add.length) {
           data.cart_add.forEach(entry => addToCart(entry.id, Number(entry.qty || 1)));
-          showToast('🛒 Order updated by voice!');
+          showToast('🛒 ඇණවුමට එක් කරන ලදී!');
         }
         if (Array.isArray(data.cart_remove) && data.cart_remove.length) {
           data.cart_remove.forEach(id => { CART = CART.filter(c => c.id !== id); });
@@ -1696,26 +1758,29 @@
           sumSq += v * v;
         }
         const rms = Math.sqrt(sumSq / buf.length);
-        document.getElementById('vadFill').style.width = Math.max(4, Math.min(100, Math.round(rms * 420))) + '%';
-
-        if (!autoListenEnabled || isBusySpeakingOrThinking) return;
-
-        if (!isRecording && rms < ambientNoiseFloor * 2.2) {
-          ambientNoiseFloor = ambientNoiseFloor * 0.96 + rms * 0.04;
-        }
-        const dynamicThreshold = Math.max(0.032, Math.min(0.11, ambientNoiseFloor * 2.5 + 0.016));
+        document.getElementById('vadFill').style.width = Math.max(5, Math.min(100, Math.round(rms * 540))) + '%';
 
         const now = Date.now();
+        if (isBusySpeakingOrThinking || now < postSpeakMuteUntil) return;
+        if (!autoListenEnabled && !isRecording) return;
+
+        if (!isRecording && rms < ambientNoiseFloor * 1.9) {
+          ambientNoiseFloor = Math.max(0.004, ambientNoiseFloor * 0.96 + rms * 0.04);
+        }
+        // Far-Field Sensitive Threshold (hears normal conversational speech 1.5 - 2.5m from phone mic!)
+        const dynamicThreshold = Math.max(0.015, Math.min(0.075, ambientNoiseFloor * 1.85 + 0.008));
+
         if (rms > dynamicThreshold) {
           lastLoudTs = now;
-          if (!isRecording) startVoiceRecording();
+          if (!isRecording && autoListenEnabled) startVoiceRecording(false);
         } else if (isRecording) {
-          // Fast 580ms end-of-speech trigger for snappy real-time voice command turnaround!
-          if (now - lastLoudTs > 580 || now - speechStartTs > 9500) {
+          // Allow 980ms natural breath pause mid-sentence (1800ms if user manually tapped mic button)
+          const silenceLimitMs = (manualMicTrigger && (now - speechStartTs < 2400)) ? 1800 : 980;
+          if (now - lastLoudTs > silenceLimitMs || now - speechStartTs > 11000) {
             stopVoiceRecording();
           }
         }
-      }, 50);
+      }, 45);
     }
 
     // Fallback WebSpeech recognition ONLY if getUserMedia mic stream wasn't available
@@ -1856,13 +1921,21 @@
 
     document.getElementById('micOrbBtn').addEventListener('click', () => {
       if (isRecording) stopVoiceRecording();
-      else startVoiceRecording();
+      else startVoiceRecording(true);
     });
 
     document.getElementById('autoVadToggle').addEventListener('click', e => {
       autoListenEnabled = !autoListenEnabled;
       e.currentTarget.textContent = `🎙️ ස්වයංක්‍රීය සවන්දීම: ${autoListenEnabled ? 'සක්‍රීයයි' : 'අක්‍රීයයි'}`;
       if (!isRecording && !isBusySpeakingOrThinking) setRobotMode(autoListenEnabled ? 'LISTENING' : 'IDLE');
+    });
+
+    document.getElementById('micGainBtn').addEventListener('click', e => {
+      micGainPresetIdx = (micGainPresetIdx + 1) % MIC_GAIN_PRESETS.length;
+      const preset = MIC_GAIN_PRESETS[micGainPresetIdx];
+      if (micPreampNode) micPreampNode.gain.value = preset.gain;
+      e.currentTarget.textContent = `🎚️ මයික් බලය: ${preset.label}`;
+      showToast(`🎤 මයික් සංවේදීතාව: ${preset.label}`);
     });
 
     document.getElementById('quickTextForm').addEventListener('submit', async e => {
@@ -1874,36 +1947,89 @@
       await sendGeminiVoiceTurn({ text: txt });
     });
 
+    function buildFarFieldBoostedMicStream(rawAudioStream) {
+      if (!audioCtx || !rawAudioStream) return rawAudioStream;
+      try {
+        const rawSrc = audioCtx.createMediaStreamSource(rawAudioStream);
+        // Cut sub-85Hz mechanical motor/table rumble before amplifying speech
+        const hp = audioCtx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.value = 85;
+
+        // 3.6x (+11 dB) Far-Field Microphone Pre-Amplifier so customers 1.5 - 2.5m away are heard loud & clear!
+        micPreampNode = audioCtx.createGain();
+        micPreampNode.gain.value = MIC_GAIN_PRESETS[micGainPresetIdx].gain;
+
+        // Smooth limiter so close voices never clip
+        const micComp = audioCtx.createDynamicsCompressor();
+        micComp.threshold.value = -14;
+        micComp.knee.value = 10;
+        micComp.ratio.value = 4.0;
+        micComp.attack.value = 0.003;
+        micComp.release.value = 0.15;
+
+        micAnalyser = audioCtx.createAnalyser();
+        micAnalyser.fftSize = 256;
+
+        const boostedDest = audioCtx.createMediaStreamDestination();
+        rawSrc.connect(hp);
+        hp.connect(micPreampNode);
+        micPreampNode.connect(micComp);
+        micComp.connect(micAnalyser);
+        micComp.connect(boostedDest);
+
+        return boostedDest.stream;
+      } catch (e) {
+        const src = audioCtx.createMediaStreamSource(rawAudioStream);
+        micAnalyser = audioCtx.createAnalyser();
+        micAnalyser.fftSize = 256;
+        src.connect(micAnalyser);
+        return rawAudioStream;
+      }
+    }
+
     document.getElementById('startLiveBtn').addEventListener('click', async () => {
+      // Hold software echo gate immediately so button-tap sound is never recorded as speech!
+      isBusySpeakingOrThinking = true;
+      postSpeakMuteUntil = Date.now() + 2500;
+
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       await audioCtx.resume();
 
+      // CRITICAL FOR ANDROID PHONES: echoCancellation:false & noiseSuppression:false prevents Android from
+      // activating its 30cm near-talk VoIP call gate & muffled earpiece audio mode!
+      const farFieldAudioConstraints = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+        channelCount: 1
+      };
+
+      let rawMic = null;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          audio: farFieldAudioConstraints,
           video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 } }
         });
-        micStream = new MediaStream(stream.getAudioTracks());
+        rawMic = new MediaStream(stream.getAudioTracks());
         camStream = new MediaStream(stream.getVideoTracks());
         document.getElementById('camVideo').srcObject = camStream;
       } catch (err) {
         try {
-          micStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-          });
+          rawMic = await navigator.mediaDevices.getUserMedia({ audio: farFieldAudioConstraints });
         } catch (e2) {
-          showToast('⚠️ Open via HTTPS (https://<Pi-IP>:5443) for Mic & Camera!');
+          try {
+            rawMic = await navigator.mediaDevices.getUserMedia({ audio: true });
+          } catch (e3) {
+            showToast('⚠️ මයික් සහ කැමරාව සඳහා https://<Pi-IP>:5443 හරහා විවෘත කර Allow දෙන්න!');
+          }
         }
       }
 
-      if (micStream && audioCtx) {
-        const src = audioCtx.createMediaStreamSource(micStream);
-        micAnalyser = audioCtx.createAnalyser();
-        micAnalyser.fftSize = 256;
-        src.connect(micAnalyser);
+      if (rawMic && audioCtx) {
+        micStream = buildFarFieldBoostedMicStream(rawMic);
         startAdaptiveVadLoop();
       } else {
-        // Only run WebSpeech fallback if raw getUserMedia mic wasn't available!
         startFallbackSpeechRecognizer();
       }
 
@@ -1915,17 +2041,22 @@
       try { await navigator.wakeLock?.request('screen'); } catch (e) {}
 
       document.getElementById('wakeOverlay').classList.add('hidden');
-      setRobotMode(micStream ? 'LISTENING' : 'IDLE');
       setRobotEmotion('excited');
 
-      fetch('/api/announce', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: 'ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. ඔබට සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් මා සමඟ කතා කළ හැකියි.',
-          lang: 'si'
-        })
-      }).catch(() => {});
+      const welcomeTxt = 'ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි. ඔබට සිංහලෙන්, දෙමළෙන් හෝ ඉංග්‍රීසියෙන් මා සමඟ කතා කළ හැකියි.';
+      document.getElementById('replyText').textContent = welcomeTxt;
+      try {
+        const r = await fetch('/api/voice/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: welcomeTxt, lang: 'si', broadcast_head: false })
+        });
+        const d = await r.json();
+        await playRobotVoiceBase64(d.audio_b64 || '', welcomeTxt, 'si', d.audio_mime || '');
+      } catch (e) {
+        isBusySpeakingOrThinking = false;
+        setRobotMode(micStream ? 'LISTENING' : 'IDLE');
+      }
     });
 
     function startBatteryMonitor() {

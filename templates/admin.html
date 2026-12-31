@@ -589,32 +589,33 @@
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div>
-            <label class="field-label">කතා කරන වේගය</label>
+            <label class="field-label">කතා කරන වේගය (පැහැදිලි බව)</label>
             <select id="rateSelect" class="input-field">
-              <option value="-4%">සන්සුන් (-4%)</option>
-              <option value="+0%">සාමාන්‍ය (0%)</option>
-              <option value="+6%" selected>පැහැදිලි පිරිමි රොබෝ (+6%)</option>
+              <option value="-6%">ඉතා සන්සුන් හා පැහැදිලි (-6%)</option>
+              <option value="+0%" selected>නිර්දේශිත ඉතා පැහැදිලි (+0%)</option>
+              <option value="+6%">මඳක් වේගවත් (+6%)</option>
               <option value="+12%">වේගවත් (+12%)</option>
             </select>
           </div>
           <div>
-            <label class="field-label">🤖 පිරිමි රොබෝ කටහඬේ ගැඹුර (Male Pitch)</label>
+            <label class="field-label">🤖 පිරිමි රොබෝ කටහඬේ ස්වරය (HD Male Pitch)</label>
             <select id="pitchSelect" class="input-field">
-              <option value="-16Hz">ගැඹුරුම පිරිමි රොබෝ හඬ (-16Hz)</option>
-              <option value="-10Hz" selected>නිර්දේශිත පිරිමි රොබෝ හඬ (-10Hz)</option>
-              <option value="-6Hz">මෘදු පිරිමි රොබෝ හඬ (-6Hz)</option>
+              <option value="-4Hz" selected>නිර්දේශිත ඉතා පැහැදිලි පිරිමි හඬ (-4Hz)</option>
+              <option value="-2Hz">ස්වභාවික තියුණු පිරිමි හඬ (-2Hz)</option>
+              <option value="-7Hz">ගැඹුරු පිරිමි රොබෝ හඬ (-7Hz)</option>
+              <option value="-10Hz">ඉතා ගැඹුරු Bass පිරිමි හඬ (-10Hz)</option>
             </select>
           </div>
         </div>
 
         <div style="padding:11px 13px;border-radius:12px;background:rgba(0,229,255,0.07);border:1px solid var(--border-cyan);display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
-            <strong style="color:var(--cyan);font-size:0.86rem;">🎙️ 100% පිරිමි රොබෝ කටහඬ පද්ධතිය (ගැහැණු හඬවල් අවහිර කර ඇත)</strong>
+            <strong style="color:var(--cyan);font-size:0.86rem;">🎙️ 100% HD පැහැදිලි පිරිමි රොබෝ කටහඬ (ගැහැණු හඬවල් අවහිර කර ඇත)</strong>
             <span id="voiceEngineStatusBadge" class="status-pill" style="font-size:0.71rem;">පරීක්ෂා කරමින්...</span>
           </div>
           <label style="display:flex;align-items:center;gap:8px;font-size:0.8rem;color:#cbd5e1;cursor:pointer;">
             <input type="checkbox" id="robotVoiceFxCheck" checked style="accent-color:#00e5ff;" />
-            🤖 රොබෝ ලෝහමය පිරිමි හඬ ප්‍රයෝගය සක්‍රීය කරන්න (Male Robot Bass + Metallic Resonator DSP)
+            🔊 HD පැහැදිලි කටහඬ හා ශබ්ද වර්ධකය සක්‍රීය කරන්න (3.1kHz Vocal Clarity EQ + Loudness Boost)
           </label>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
             <button type="button" class="btn btn-cyan" style="flex:1;font-size:0.76rem;padding:7px 10px;" onclick="testMaleRobotVoice('si')">
@@ -1373,14 +1374,15 @@
     }
 
     async function testMaleRobotVoice(lang) {
-      // Save current pitch/rate/robot_voice_fx first so test reflects live slider choices!
       await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           speech_rate: document.getElementById('rateSelect').value,
           speech_pitch: document.getElementById('pitchSelect').value,
-          robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked
+          robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked,
+          _manual_pitch: true,
+          _manual_rate: true
         })
       });
       const res = await fetch('/api/voice/test', {
@@ -1396,22 +1398,32 @@
       }
       if (!adminVoiceCtx) adminVoiceCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (adminVoiceCtx.state === 'suspended') await adminVoiceCtx.resume();
-      const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
-      const audio = new Audio(`data:${mime};base64,${data.audio_b64}`);
-      if (document.getElementById('robotVoiceFxCheck').checked) {
-        try {
-          const src = adminVoiceCtx.createMediaElementSource(audio);
-          const bass = adminVoiceCtx.createBiquadFilter();
-          bass.type = 'lowshelf'; bass.frequency.value = 175; bass.gain.value = 5.5;
-          const dly = adminVoiceCtx.createDelay(0.05); dly.delayTime.value = 0.013;
-          const fb = adminVoiceCtx.createGain(); fb.gain.value = 0.18;
-          const wet = adminVoiceCtx.createGain(); wet.gain.value = 0.17;
-          src.connect(bass);
-          bass.connect(adminVoiceCtx.destination);
-          bass.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(wet); wet.connect(adminVoiceCtx.destination);
-        } catch (e) {}
+      const bin = atob(data.audio_b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      try {
+        const decoded = await adminVoiceCtx.decodeAudioData(bytes.buffer.slice(0));
+        const src = adminVoiceCtx.createBufferSource();
+        src.buffer = decoded;
+        if (document.getElementById('robotVoiceFxCheck').checked) {
+          const hp = adminVoiceCtx.createBiquadFilter();
+          hp.type = 'highpass'; hp.frequency.value = 85;
+          const warm = adminVoiceCtx.createBiquadFilter();
+          warm.type = 'peaking'; warm.frequency.value = 165; warm.Q.value = 1.1; warm.gain.value = 1.8;
+          const clar = adminVoiceCtx.createBiquadFilter();
+          clar.type = 'peaking'; clar.frequency.value = 3100; clar.Q.value = 0.85; clar.gain.value = 4.2;
+          const gain = adminVoiceCtx.createGain();
+          gain.gain.value = 1.35;
+          src.connect(hp); hp.connect(warm); warm.connect(clar); clar.connect(gain); gain.connect(adminVoiceCtx.destination);
+        } else {
+          src.connect(adminVoiceCtx.destination);
+        }
+        src.start(0);
+      } catch (e) {
+        const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
+        const audio = new Audio(URL.createObjectURL(new Blob([bytes], { type: mime })));
+        audio.play().catch(() => {});
       }
-      audio.play().catch(() => {});
     }
 
     async function saveSystemSettings() {
@@ -1428,12 +1440,14 @@
           speech_pitch: document.getElementById('pitchSelect').value,
           robot_voice_fx: document.getElementById('robotVoiceFxCheck').checked,
           whatsapp_number: waPhone,
-          whatsapp_callmebot_apikey: document.getElementById('waApiKeyInput').value.trim()
+          whatsapp_callmebot_apikey: document.getElementById('waApiKeyInput').value.trim(),
+          _manual_pitch: true,
+          _manual_rate: true
         })
       });
       document.getElementById('waNumLabel').textContent = waPhone;
       refreshVoiceStatus();
-      alert('පිරිමි රොබෝ කටහඬ, Gemini සිතීමේ මට්ටම (30) සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
+      alert('HD පැහැදිලි පිරිමි රොබෝ කටහඬ, Gemini සිතීමේ මට්ටම (30) සහ WhatsApp (0768886814) සැකසුම් සාර්ථකව සුරකින ලදී!');
     }
 
     // Wire Live Hold-to-Drive Stopwatch Teaching Buttons ([data-teachhold])

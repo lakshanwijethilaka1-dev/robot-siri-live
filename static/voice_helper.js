@@ -22,18 +22,30 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
     btn.classList.toggle('btn-cyan', active);
   }
 
+  let boostedStream = null;
+
   async function ensureMic() {
-    if (stream) return true;
+    if (boostedStream) return true;
     try {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       await audioCtx.resume();
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 }
       });
       const src = audioCtx.createMediaStreamSource(stream);
+      const hp = audioCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 85;
+      const pre = audioCtx.createGain();
+      pre.gain.value = 3.2;
       analyser = audioCtx.createAnalyser();
       analyser.fftSize = 256;
-      src.connect(analyser);
+      const dest = audioCtx.createMediaStreamDestination();
+      src.connect(hp);
+      hp.connect(pre);
+      pre.connect(analyser);
+      pre.connect(dest);
+      boostedStream = dest.stream;
       startLoop();
       return true;
     } catch (err) {
@@ -43,13 +55,13 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
   }
 
   function startRec() {
-    if (!stream || recording || busy) return;
+    if (!boostedStream || recording || busy) return;
     chunks = [];
-    recorder = new MediaRecorder(stream);
+    recorder = new MediaRecorder(boostedStream);
     recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
     recorder.onstop = async () => {
       recording = false;
-      if (!chunks.length || Date.now() - startTs < 380) {
+      if (!chunks.length || Date.now() - startTs < 300) {
         setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
         return;
       }
@@ -58,44 +70,42 @@ window.initSurfaceVoiceControl = function ({ buttonId, surfaceName, onActionDone
       const fd = new FormData();
       fd.append('audio', new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }), 'cmd.webm');
       fd.append('surface', surfaceName);
+      const donePlay = () => {
+        setTimeout(() => {
+          busy = false;
+          setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
+        }, 350);
+      };
       try {
         const res = await fetch('/api/live/interact', { method: 'POST', body: fd });
         const data = await res.json();
         if (onActionDone) onActionDone(data);
-        if (data && data.audio_b64) {
+        if (data && data.audio_b64 && audioCtx) {
           setLabel('🔊 ' + (data.reply || 'කතා කරයි...').slice(0, 26), true);
-          const mime = data.audio_mime || (data.audio_b64.startsWith('UklGR') ? 'audio/wav' : 'audio/mpeg');
-          const audio = new Audio(`data:${mime};base64,${data.audio_b64}`);
-          if (audioCtx && audioCtx.state === 'running') {
-            try {
-              const src = audioCtx.createMediaElementSource(audio);
-              const bass = audioCtx.createBiquadFilter();
-              bass.type = 'lowshelf';
-              bass.frequency.value = 175;
-              bass.gain.value = 5.0;
-              src.connect(bass);
-              bass.connect(audioCtx.destination);
-            } catch (e) {}
-          }
-          audio.onended = () => {
-            busy = false;
-            setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
-          };
-          audio.onerror = audio.onended;
-          await audio.play().catch(audio.onended);
+          const bin = atob(data.audio_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const decoded = await audioCtx.decodeAudioData(bytes.buffer.slice(0));
+          const src = audioCtx.createBufferSource();
+          src.buffer = decoded;
+          const clar = audioCtx.createBiquadFilter();
+          clar.type = 'peaking'; clar.frequency.value = 3100; clar.Q.value = 0.85; clar.gain.value = 4.0;
+          const gain = audioCtx.createGain();
+          gain.gain.value = 1.35;
+          src.connect(clar); clar.connect(gain); gain.connect(audioCtx.destination);
+          src.onended = donePlay;
+          src.start(0);
         } else {
-          busy = false;
-          setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
+          donePlay();
         }
       } catch (e) {
-        busy = false;
-        setLabel(handsFree ? '🎙️ Gemini හඬ: සවන් දෙයි' : '🎤 කටහඬින් විධාන', handsFree);
+        donePlay();
       }
     };
     startTs = Date.now();
     lastLoud = Date.now();
     recording = true;
-    recorder.start();
+    recorder.start(100);
     setLabel('🔴 කතා කරන්න...', true);
   }
 

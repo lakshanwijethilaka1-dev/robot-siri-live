@@ -78,22 +78,22 @@ def enforce_male_voice_id(lang: str, configured_voice: str | None) -> str:
 
 
 def normalize_male_pitch(pitch_str: str | None) -> str:
-    """Ensure pitch stays in a masculine baritone register (<= -4Hz, default -10Hz)."""
-    raw = (pitch_str or "-10Hz").strip()
+    """Ensure pitch stays in a clear, natural masculine register (<= 0Hz, default -4Hz for crisp intelligibility)."""
+    raw = (pitch_str or "-4Hz").strip()
     m = re.match(r"^([+-]?\d+)\s*Hz$", raw, re.IGNORECASE)
     if not m:
-        return "-10Hz"
+        return "-4Hz"
     hz = int(m.group(1))
-    # Clamp so pitch never shifts upward into a high/feminine register
-    hz = max(-22, min(-4, hz))
-    return f"{hz:+d}Hz"
+    # Clamp between -12Hz and 0Hz: never feminine (+Hz) and never overly muddy (-15..-22Hz)
+    hz = max(-12, min(0, hz))
+    return f"{hz:+d}Hz" if hz != 0 else "+0Hz"
 
 
 def normalize_speech_rate(rate_str: str | None) -> str:
-    raw = (rate_str or "+6%").strip()
+    raw = (rate_str or "+0%").strip()
     if re.match(r"^[+-]\d+%$", raw):
         return raw
-    return "+6%"
+    return "+0%"
 
 
 def _pcm16_to_wav_bytes(pcm_bytes: bytes, sample_rate: int = 24000, channels: int = 1) -> bytes:

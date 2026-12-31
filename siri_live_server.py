@@ -21,8 +21,10 @@ import json
 import os
 import queue
 import re
+import shutil
 import socket
 import ssl
+import subprocess
 import threading
 import time
 import urllib.error
@@ -150,8 +152,8 @@ DEFAULT_SETTINGS = {
     "motor_speed": 180,
     "esp32_ip": "",
     "gemini_thinking_budget": 30,
-    "speech_rate": "+6%",
-    "speech_pitch": "-10Hz",
+    "speech_rate": "+0%",
+    "speech_pitch": "-4Hz",
     "robot_voice_fx": True,
     "volume": 1.0,
     "camera_stream": True,
@@ -187,32 +189,62 @@ DEFAULT_STATIONS = {
 }
 
 
+def _extract_clean_aiza_key(raw: str) -> str:
+    if not raw:
+        return ""
+    m = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
+    if m:
+        return m.group(1).strip()
+    if "=" in raw:
+        raw = raw.split("=", 1)[1].strip().strip('"').strip("'")
+    return raw.strip().strip('"').strip("'")
+
+
 def load_gemini_api_key() -> str:
-    env_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if env_key:
-        return env_key
-    for candidate in (HOME_DIR / ".gemini_key", HOME_DIR / "gemini_key.txt", BASE_DIR / ".gemini_key"):
+    for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        env_val = _extract_clean_aiza_key(os.environ.get(env_name, ""))
+        if env_val:
+            return env_val
+    key_files = (
+        HOME_DIR / ".gemini_key",
+        HOME_DIR / "gemini_key.txt",
+        BASE_DIR / ".gemini_key",
+        HOME_DIR / ".bashrc",
+        HOME_DIR / "ask.py",
+        HOME_DIR / "gemini_chat.py",
+        HOME_DIR / "live.py",
+        HOME_DIR / "app.py",
+    )
+    for idx, candidate in enumerate(key_files):
         if candidate.is_file():
             raw = candidate.read_text(encoding="utf-8", errors="ignore").strip()
-            if "=" in raw and raw.startswith("GEMINI"):
-                raw = raw.split("=", 1)[1].strip().strip('"').strip("'")
-            if raw:
-                return raw
+            if idx >= 3:
+                # For .bashrc / legacy scripts, only accept an explicit AIza... pattern
+                m = re.search(r"(AIza[0-9A-Za-z_-]{33,45})", raw)
+                if m:
+                    return m.group(1)
+            else:
+                cleaned = _extract_clean_aiza_key(raw)
+                if cleaned:
+                    return cleaned
     return ""
 
 
 def _sanitize_male_settings(cfg: dict) -> dict:
-    """Strictly sanitize voice settings so female voices or high pitches can NEVER be active."""
+    """Strictly sanitize voice settings for crisp, crystal-clear Male Robot Voice (never female, never muddy)."""
     out = {**DEFAULT_SETTINGS, **cfg}
     out["voice_si"] = enforce_male_voice_id("si", out.get("voice_si"))
     out["voice_ta"] = enforce_male_voice_id("ta", out.get("voice_ta"))
     out["voice_en"] = enforce_male_voice_id("en", out.get("voice_en"))
-    # Upgrade legacy gentle '-3Hz' to crisp Male Robot '-10Hz' automatically
-    raw_pitch = str(out.get("speech_pitch") or "-10Hz").strip()
-    if raw_pitch == "-3Hz":
-        raw_pitch = "-10Hz"
+    # Auto-upgrade muddy '-10Hz' / rushed '+6%' from previous default to crystal-clear '-4Hz' / '+0%'
+    raw_pitch = str(out.get("speech_pitch") or "-4Hz").strip()
+    if raw_pitch in ("-10Hz", "-3Hz") and not cfg.get("_manual_pitch"):
+        raw_pitch = "-4Hz"
+    raw_rate = str(out.get("speech_rate") or "+0%").strip()
+    if raw_rate == "+6%" and not cfg.get("_manual_rate"):
+        raw_rate = "+0%"
     out["speech_pitch"] = normalize_male_pitch(raw_pitch)
-    out["speech_rate"] = normalize_speech_rate(str(out.get("speech_rate") or "+6%"))
+    out["speech_rate"] = normalize_speech_rate(raw_rate)
     out["robot_voice_fx"] = out.get("robot_voice_fx", True) is not False
     return out
 
@@ -1104,6 +1136,65 @@ def try_instant_local_command(text_prompt: str, cart: list) -> dict | None:
     return None
 
 
+def normalize_mic_audio_for_gemini(audio_bytes: bytes, audio_mime: str) -> tuple[bytes, str]:
+    """
+    Convert raw phone MediaRecorder audio (webm/mp4/ogg) into crystal-clear, dynamically amplified
+    16kHz mono PCM WAV using ffmpeg so far-field customer voices (1-2.5m from phone mic) are loud & clear.
+    Stages input in RAM (/dev/shm) so seekable WebM/MP4 containers decode 100% reliably with zero SD wear.
+    """
+    if not audio_bytes or len(audio_bytes) < 250:
+        return audio_bytes, audio_mime
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not ffmpeg_bin:
+        return audio_bytes, audio_mime
+    ram_dir = Path("/dev/shm") if Path("/dev/shm").is_dir() else Path("/tmp")
+    tmp_in = ram_dir / f"siri_mic_{threading.get_ident()}.bin"
+    try:
+        import io
+        import wave
+
+        tmp_in.write_bytes(audio_bytes)
+        proc = subprocess.run(
+            [
+                ffmpeg_bin,
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(tmp_in),
+                "-af",
+                "highpass=f=85,lowpass=f=7600,dynaudnorm=f=150:g=11:m=6.0",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-f",
+                "s16le",
+                "pipe:1",
+            ],
+            capture_output=True,
+            timeout=3.5,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout and len(proc.stdout) > 800:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(16000)
+                wf.writeframes(proc.stdout)
+            return buf.getvalue(), "audio/wav"
+    except Exception:
+        pass
+    finally:
+        try:
+            tmp_in.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return audio_bytes, audio_mime
+
+
 def query_gemini_full_voice(
     audio_bytes: bytes | None,
     audio_mime: str,
@@ -1133,6 +1224,11 @@ def query_gemini_full_voice(
         }[lang]
         return {"ignore": False, "transcript": text_prompt or "(Voice)", "lang": lang, "reply": msg, "emotion": "alert"}
 
+    if audio_bytes:
+        if len(audio_bytes) < 400:
+            return {"ignore": True, "transcript": "", "reply": ""}
+        audio_bytes, audio_mime = normalize_mic_audio_for_gemini(audio_bytes, audio_mime)
+
     client = _get_persistent_genai_client(api_key)
     sys_prompt = build_full_voice_system_instruction(
         menu_items=menu_items,
@@ -1150,7 +1246,7 @@ def query_gemini_full_voice(
     if recent:
         contents.append("Recent conversation:\n" + "\n".join(f"{m['role']}: {m['text']}" for m in recent))
 
-    # Smart Camera Frame Gating: only attach JPEG frame when visual context is needed (saves upload + vision latency!)
+    # Smart Camera Frame Gating: only attach JPEG frame when visual context is needed
     need_vision = bool(image_bytes) and (
         (text_prompt and VISUAL_QUERY_RE.search(text_prompt))
         or (audio_bytes is not None and len(image_bytes) <= 28000)
@@ -1161,7 +1257,7 @@ def query_gemini_full_voice(
     if audio_bytes:
         contents.append(genai_types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime))
         contents.append(
-            "Understand the spoken voice command above (Sinhala, Tamil, or English) and output the full voice-control JSON."
+            "Listen carefully to the customer's spoken audio above (Sinhala, Tamil, or English — even if soft or accented) and output the full voice-control JSON."
         )
     elif text_prompt:
         contents.append(f"Spoken command: {text_prompt}")
@@ -1170,14 +1266,13 @@ def query_gemini_full_voice(
     thinking_budget = max(0, min(8192, int(settings_now.get("gemini_thinking_budget", 30))))
 
     last_err = None
-    for model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
+    for model_name in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"):
         try:
             cfg_kwargs = {
                 "system_instruction": sys_prompt,
                 "temperature": 0.25,
                 "response_mime_type": "application/json",
             }
-            # Set Gemini thinking budget to 30 (configurable in Admin Settings) for smart + ultra-fast responses!
             if model_name.startswith("gemini-2.5") and hasattr(genai_types, "ThinkingConfig"):
                 cfg_kwargs["thinking_config"] = genai_types.ThinkingConfig(thinking_budget=thinking_budget)
             try:
@@ -1186,9 +1281,9 @@ def query_gemini_full_voice(
                     contents=contents,
                     config=genai_types.GenerateContentConfig(**cfg_kwargs),
                 )
-            except Exception as inner_exc:
-                # Safety fallback if a routed API endpoint requires default thinking config
-                if "thinking" in str(inner_exc).lower() and "thinking_config" in cfg_kwargs:
+            except Exception:
+                # Unconditional fallback without thinking_config if endpoint enforces a higher minimum budget (e.g. >=128 or 0)
+                if "thinking_config" in cfg_kwargs:
                     cfg_kwargs.pop("thinking_config", None)
                     resp = client.models.generate_content(
                         model=model_name,
@@ -1197,18 +1292,33 @@ def query_gemini_full_voice(
                     )
                 else:
                     raise
-            return extract_json_object(resp.text or "{}")
+            parsed = extract_json_object(resp.text or "{}")
+            ROBOT_STATE["last_ai_error"] = ""
+            return parsed
         except Exception as exc:
             last_err = exc
+            print(f"[Robot Siri Gemini Warning] {model_name}: {exc}", flush=True)
             continue
+
+    err_txt = str(last_err or "")
+    ROBOT_STATE["last_ai_error"] = err_txt[:240]
+    if any(k in err_txt.upper() for k in ("API_KEY_INVALID", "API KEY NOT VALID", "PERMISSION_DENIED")):
+        return {
+            "ignore": False,
+            "transcript": text_prompt or "(Voice)",
+            "lang": "si",
+            "reply": "කරුණාකර Raspberry Pi එකේ Gemini API යතුර පරීක්ෂා කරන්න.",
+            "emotion": "alert",
+            "error": err_txt,
+        }
 
     return {
         "ignore": False,
         "transcript": text_prompt or "",
         "lang": "si",
-        "reply": "සමාවෙන්න, පැහැදිලිව ඇසුනේ නැහැ. නැවත කියන්න.",
-        "emotion": "talking",
-        "error": str(last_err) if last_err else "",
+        "reply": "සමාවෙන්න, පොඩ්ඩක් ළඟට ඇවිත් නැවත කියන්න.",
+        "emotion": "curious",
+        "error": err_txt,
     }
 
 

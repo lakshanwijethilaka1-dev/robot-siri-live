@@ -65,10 +65,14 @@ pip_install_fast() {
   return 1
 }
 
-pip_install_fast "[2.1/4] Flask වෙබ් සර්වරය" "flask>=3.0.0"
-pip_install_fast "[2.2/4] Edge-TTS 100% පිරිමි රොබෝ කටහඬ" "edge-tts>=7.0.0"
-pip_install_fast "[2.3/4] Offline QR කේත උත්පාදකය" "qrcode>=7.4"
-pip_install_fast "[2.4/4] Google Gemini AI මොළය" "google-genai>=1.0.0"
+if "$VENV_DIR/bin/python" -c "import flask, edge_tts, qrcode; from google import genai" >/dev/null 2>&1; then
+  echo "   ✅ සියලුම Python පැකේජ (.venv) දැනටමත් ස්ථාපනය වී ඇත — ක්ෂණිකව ඉදිරියට යයි!"
+else
+  pip_install_fast "[2.1/4] Flask වෙබ් සර්වරය" "flask>=3.0.0"
+  pip_install_fast "[2.2/4] Edge-TTS 100% පිරිමි රොබෝ කටහඬ" "edge-tts>=7.0.0"
+  pip_install_fast "[2.3/4] Offline QR කේත උත්පාදකය" "qrcode>=7.4"
+  pip_install_fast "[2.4/4] Google Gemini AI මොළය" "google-genai>=1.0.0"
+fi
 
 sudo chown -R "$RUN_USER:$RUN_USER" "$VENV_DIR" 2>/dev/null || chown -R "$RUN_USER:$RUN_USER" "$VENV_DIR" || true
 
@@ -89,17 +93,18 @@ else
   echo "[3/5] HTTPS සහතික දැනටමත් පවතී ($USER_HOME/cert.pem) ✅"
 fi
 
-# 4. Clean stale empty cache files & verify 100% Male Robot Voice + 56-Item Menu initialization
-echo "[4/5] 100% පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher -10Hz) සහ ආහාර 56 පරීක්ෂා කරමින්..."
-find "$APP_DIR/tts_cache" -type f -size -200c -delete 2>/dev/null || true
+# 4. Clean old muddy cache & verify HD Clear Male Robot Voice (-4Hz, +0%) + 56-Item Menu
+echo "[4/5] HD පැහැදිලි පිරිමි රොබෝ කටහඬ (Sameera / Kumar / Christopher @ -4Hz) සහ මයික් වර්ධකය සකසමින්..."
+rm -f "$APP_DIR/tts_cache/"*.mp3 "$APP_DIR/tts_cache/"*.wav 2>/dev/null || true
 HOME="$USER_HOME" "$VENV_DIR/bin/python" -c "
 import siri_live_server as srv
 menu = srv.load_menu()
-s = srv.save_settings({'speech_pitch': '-10Hz', 'robot_voice_fx': True, 'gemini_thinking_budget': 30})
-has_key = bool(srv.load_gemini_api_key())
+s = srv.save_settings({'speech_pitch': '-4Hz', 'speech_rate': '+0%', 'robot_voice_fx': True, 'gemini_thinking_budget': 30})
+key = srv.load_gemini_api_key()
+has_key = bool(key)
 audio, mime, eng = srv.synthesize_male_voice_audio('ආයුබෝවන්! මම සිරිදේවි හෝටලයේ රොබෝ සිරි.', 'si')
-print(f'   -> මෙනුවේ ආහාර ගණන: {len(menu)} | Gemini API Key: {\"සක්‍රීයයි ✅\" if has_key else \"හමු නොවීය (~/gemini_key.txt පරීක්ෂා කරන්න)\"}')
-print(f'   -> පිරිමි රොබෝ හඬ සූදානම්! Engine: {eng} | MIME: {mime} | Bytes: {len(audio)} | Gemini හිත: {s.get(\"gemini_thinking_budget\")}')
+print(f'   -> මෙනුවේ ආහාර ගණන: {len(menu)} | Gemini API Key: {\"සක්‍රීයයි ✅ (\" + key[:8] + \"...)\" if has_key else \"හමු නොවීය ❌ (~/.gemini_key පරීක්ෂා කරන්න)\"}')
+print(f'   -> HD පිරිමි රොබෝ හඬ සූදානම්! Engine: {eng} | Pitch: {s.get(\"speech_pitch\")} | Bytes: {len(audio)} | Gemini හිත: {s.get(\"gemini_thinking_budget\")}')
 " || true
 sudo chown -R "$RUN_USER:$RUN_USER" "$APP_DIR" 2>/dev/null || true
 
@@ -154,8 +159,8 @@ if [ "$LIVE_OK" = "1" ]; then
 else
   echo " ⚠️ සේවාව ආරම්භ වෙමින් පවතී — පරීක්ෂා කිරීමට: sudo systemctl status robot-siri-live"
 fi
-echo " 🎙️ පිරිමි රොබෝ කටහඬ: සක්‍රීයයි (Sameera • Kumar • Christopher @ -10Hz)"
-echo " 🧠 Gemini හිත (Thinking Budget): 30 | ⚡ ස්ථාවර SSE + UDP 4210: සක්‍රීයයි"
+echo " 🎙️ HD පැහැදිලි පිරිමි රොබෝ කටහඬ: සක්‍රීයයි (Sameera • Kumar • Christopher @ -4Hz)"
+echo " 🎤 Far-Field දුරකථන මයික් වර්ධකය (3.6× + 16kHz WAV): සක්‍රීයයි | 🧠 Gemini හිත: 30"
 echo "------------------------------------------------------------------"
 echo " 📱 රොබෝගේ මුහුණත (Phone):      https://${IP_ADDR}:5443/"
 echo " 🍳 කුස්සියේ පුවරුව (Kitchen):    https://${IP_ADDR}:5443/kitchen"
